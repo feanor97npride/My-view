@@ -73,7 +73,7 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-    const role = body.role === "admin" ? "admin" : "user";
+    const role: "admin" | "user" = body.role === "admin" ? "admin" : "user";
     const active = Boolean(body.active);
     const modules = sanitizeModules(body.modules);
     const note = typeof body.note === "string" && body.note.trim() ? body.note.trim().slice(0, 140) : undefined;
