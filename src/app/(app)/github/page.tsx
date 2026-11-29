@@ -8,9 +8,10 @@ export default async function GithubPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 p-4 md:px-8 md:py-8 xl:px-10">
-      <header className="spring-card spring-d1">
-        <p className="text-sm text-mute">Repositórios, últimos commits e status do GitHub Actions em tempo real</p>
-        <h1 className="font-display text-3xl font-bold tracking-tight md:text-4xl">GitHub Live</h1>
+      <header className="spring-card spring-d1 flex flex-col gap-1">
+        <span className="kicker">GitHub Live</span>
+        <h1 className="font-display text-3xl font-bold tracking-tight md:text-4xl">Repositórios e CI</h1>
+        <p className="m-0 text-sm text-mute">Repositórios, últimos commits e status do GitHub Actions em tempo real</p>
       </header>
 
       <GithubLiveBoard

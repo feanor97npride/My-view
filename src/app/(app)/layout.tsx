@@ -6,6 +6,7 @@ import { unreadActionCount } from "@/lib/gmail";
 import { getMeetingWindow, getSelectedCalendars } from "@/lib/prefs";
 import AlertsPopup from "@/components/alerts-popup";
 import AssistantDrawer, { AssistantTrigger } from "@/components/assistant-drawer";
+import AudioMiniPlayer from "@/components/audio-mini-player";
 import CommandPalette, { CommandTrigger } from "@/components/command-palette";
 import MeetingBanner from "@/components/meeting-banner";
 import { MvaBrand } from "@/components/mva-brand";
@@ -152,6 +153,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <AssistantDrawer />
       <VoiceAssistantMode />
       <QuickDictate />
+      <AudioMiniPlayer />
     </div>
   );
 }

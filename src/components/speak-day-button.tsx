@@ -10,7 +10,6 @@ export default function SpeakDayButton({ script }: { script: string }) {
 
   useEffect(() => {
     setSupported(canSpeak());
-    return () => stopSpeaking();
   }, []);
 
   if (!supported) return null;
@@ -24,6 +23,7 @@ export default function SpeakDayButton({ script }: { script: string }) {
     }
     setPreparing(true);
     const ok = speakPtBr(script, {
+      title: "Ouvir meu dia",
       onStart: () => setSpeaking(true),
       onReady: () => setPreparing(false),
       onEnd: () => {

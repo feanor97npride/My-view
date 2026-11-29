@@ -423,8 +423,24 @@ body {
   box-shadow: var(--shadow);
 }
 
+@keyframes mvaShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.mva-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--line) 25%,
+    color-mix(in srgb, var(--primary) 10%, var(--card)) 50%,
+    var(--line) 75%
+  );
+  background-size: 200% 100%;
+  animation: mvaShimmer 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .page-enter, .spring-card, .toast-enter, .toast-bar, .pulse-line, .mva-float, .live-dot::after {
+  .page-enter, .spring-card, .toast-enter, .toast-bar, .pulse-line, .mva-float, .live-dot::after, .mva-shimmer {
     animation: none !important;
     stroke-dashoffset: 0 !important;
   }

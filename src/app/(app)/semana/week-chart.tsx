@@ -47,7 +47,12 @@ export default function WeekChart({ data, capacityHours }: { data: DayLoad[]; ca
               >
                 <div
                   className="w-full rounded-t-md transition-all duration-500"
-                  style={{ height: `${busyPct}%`, background: "var(--chart-busy)" }}
+                  style={{
+                    height: `${busyPct}%`,
+                    background: d.isToday
+                      ? "linear-gradient(180deg, var(--mva-blue-light) 0%, var(--mva-blue) 100%)"
+                      : "linear-gradient(180deg, var(--mva-blue-mid) 0%, var(--mva-ink) 100%)",
+                  }}
                 />
               </div>
               <span

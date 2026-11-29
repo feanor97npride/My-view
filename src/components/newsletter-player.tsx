@@ -42,7 +42,6 @@ export default function NewsletterPlayer({
   useEffect(() => {
     return () => {
       cancelledRef.current = true;
-      stopSpeaking();
     };
   }, []);
 
@@ -105,6 +104,7 @@ export default function NewsletterPlayer({
       setActiveId(item.id);
       setActiveKind(kind);
       speakPtBr(script, {
+        title: kind === "summary" ? `Resumo · ${item.subject}` : item.subject,
         onReady: () => {
           if (!cancelledRef.current) {
             setLoadingId(null);
@@ -162,6 +162,7 @@ export default function NewsletterPlayer({
         setActiveId(item.id);
         setActiveKind("full");
         speakPtBr(`${item.subject}. ${text}`, {
+          title: item.subject,
           onReady: () => {
             if (!cancelledRef.current) {
               setLoadingId(null);

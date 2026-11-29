@@ -975,6 +975,30 @@ export default function TriageBoard({
                     >
                       📓 Obsidian
                     </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const term = focus.subject.trim().slice(0, 80);
+                        if (!term) return;
+                        const res = await fetch("/api/emails/newsletter", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ action: "addRule", rule: term }),
+                        });
+                        if (res.ok) {
+                          setToast({
+                            label: "Adicionado às Newsletters em áudio",
+                            undo: () => {},
+                          });
+                        } else {
+                          setActionError("Não foi possível adicionar às Newsletters.");
+                        }
+                      }}
+                      title="Adicionar assunto às Newsletters em áudio"
+                      className="btn spring-btn min-h-8 px-2.5 py-1 text-xs"
+                    >
+                      📰 Newsletter
+                    </button>
                   </div>
                 </div>
                 {templates.length > 0 && (

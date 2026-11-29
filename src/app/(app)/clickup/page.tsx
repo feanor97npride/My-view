@@ -76,9 +76,10 @@ export default async function ClickupPage() {
   return (
     <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 p-4 md:px-8 md:py-8 xl:px-10">
       <header className="spring-card spring-d1 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm text-mute">Todas as tarefas abertas das suas listas configuradas</p>
+        <div className="flex flex-col gap-1">
+          <span className="kicker">Central de tarefas</span>
           <h1 className="font-display text-3xl font-bold tracking-tight md:text-4xl">ClickUp</h1>
+          <p className="m-0 text-sm text-mute">Todas as tarefas abertas das suas listas configuradas</p>
         </div>
       </header>
 

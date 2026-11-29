@@ -87,9 +87,10 @@ export default async function Semana() {
   return (
     <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 p-4 md:px-8 md:py-8 xl:px-10">
       <header className="spring-card spring-d1 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm text-mute">{rangeLabel(days[0], days[6])} · Expediente {planPrefs.start}–{planPrefs.end}</p>
+        <div className="flex flex-col gap-1">
+          <span className="kicker">Agenda da semana</span>
           <h1 className="font-display text-3xl font-bold tracking-tight md:text-4xl">Sua semana</h1>
+          <p className="m-0 text-sm text-mute">{rangeLabel(days[0], days[6])} · Expediente {planPrefs.start}–{planPrefs.end}</p>
         </div>
         {overdue > 0 && (
           <p className="chip chip-red m-0 rounded-xl px-3.5 py-2.5 text-sm">{overdue} tarefas atrasadas ainda abertas</p>

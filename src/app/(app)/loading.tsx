@@ -1,6 +1,5 @@
-// Shown instantly while a screen fetches Google, ClickUp and the database (the first load can take several seconds).
 export default function Loading() {
-  const block = "animate-pulse rounded-[26px] bg-line motion-reduce:animate-none";
+  const block = "mva-shimmer rounded-2xl border border-line";
   return (
     <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 p-4 md:px-8 md:py-8 xl:px-10" aria-busy="true">
       <p role="status" className="sr-only">Carregando…</p>

@@ -1,10 +1,81 @@
+export type SpeechRate = 1 | 1.25 | 1.5;
+
+export type SpeechState = {
+  active: boolean;
+  paused: boolean;
+  preparing: boolean;
+  title: string;
+  chunkIndex: number;
+  chunkTotal: number;
+  rate: SpeechRate;
+};
+
 let currentAudio: HTMLAudioElement | null = null;
 let currentUrl: string | null = null;
 let speechSeq = 0;
+let currentRate: SpeechRate = 1;
 
+let state: SpeechState = {
+  active: false,
+  paused: false,
+  preparing: false,
+  title: "",
+  chunkIndex: 0,
+  chunkTotal: 0,
+  rate: 1,
+};
+
+const listeners = new Set<() => void>();
 const audioCache = new Map<string, Blob>();
 const inflightCache = new Map<string, Promise<Blob | null>>();
 const MAX_CACHE_ITEMS = 30;
+
+function emit(patch: Partial<SpeechState>) {
+  state = { ...state, ...patch };
+  for (const fn of listeners) fn();
+}
+
+export function getSpeechState(): SpeechState {
+  return state;
+}
+
+export function subscribeSpeech(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+
+export function setSpeechRate(rate: SpeechRate): void {
+  currentRate = rate;
+  if (currentAudio) {
+    currentAudio.playbackRate = rate;
+  }
+  emit({ rate });
+}
+
+export function togglePauseSpeech(): void {
+  if (!state.active) return;
+  if (currentAudio) {
+    if (currentAudio.paused) {
+      void currentAudio.play();
+      emit({ paused: false });
+    } else {
+      currentAudio.pause();
+      emit({ paused: true });
+    }
+    return;
+  }
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    if (window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+      emit({ paused: false });
+    } else {
+      window.speechSynthesis.pause();
+      emit({ paused: true });
+    }
+  }
+}
 
 export function canSpeak(): boolean {
   return typeof window !== "undefined";
@@ -22,6 +93,9 @@ export function stopSpeaking(): void {
   }
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
+  }
+  if (state.active || state.preparing || state.paused) {
+    emit({ active: false, paused: false, preparing: false, title: "", chunkIndex: 0, chunkTotal: 0 });
   }
 }
 
@@ -126,30 +200,38 @@ function pickPtBrVoice(): SpeechSynthesisVoice | null {
 function speakBrowser(
   cleaned: string,
   seq: number,
-  opts?: { onStart?: () => void; onReady?: () => void; onEnd?: () => void },
+  opts?: { title?: string; onStart?: () => void; onReady?: () => void; onEnd?: () => void },
 ): boolean {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    emit({ active: false, paused: false, preparing: false });
     opts?.onEnd?.();
     return false;
   }
   if (seq !== speechSeq) return false;
   const utter = new SpeechSynthesisUtterance(cleaned);
   utter.lang = "pt-BR";
-  utter.rate = 1.05;
+  utter.rate = currentRate;
   utter.pitch = 1;
   const voice = pickPtBrVoice();
   if (voice) utter.voice = voice;
   utter.onstart = () => {
     if (seq === speechSeq) {
+      emit({ active: true, paused: false, preparing: false });
       opts?.onReady?.();
       opts?.onStart?.();
     }
   };
   utter.onend = () => {
-    if (seq === speechSeq) opts?.onEnd?.();
+    if (seq === speechSeq) {
+      emit({ active: false, paused: false, preparing: false, title: "", chunkIndex: 0, chunkTotal: 0 });
+      opts?.onEnd?.();
+    }
   };
   utter.onerror = () => {
-    if (seq === speechSeq) opts?.onEnd?.();
+    if (seq === speechSeq) {
+      emit({ active: false, paused: false, preparing: false, title: "", chunkIndex: 0, chunkTotal: 0 });
+      opts?.onEnd?.();
+    }
   };
   window.speechSynthesis.speak(utter);
   return true;
@@ -164,6 +246,7 @@ function playBlob(blob: Blob, seq: number): Promise<boolean> {
     const url = URL.createObjectURL(blob);
     currentUrl = url;
     const audio = new Audio(url);
+    audio.playbackRate = currentRate;
     currentAudio = audio;
     const cleanup = (ok: boolean) => {
       if (currentUrl === url) {
@@ -183,21 +266,32 @@ function playBlob(blob: Blob, seq: number): Promise<boolean> {
 
 export function speakPtBr(
   text: string,
-  opts?: { onStart?: () => void; onReady?: () => void; onEnd?: () => void },
+  opts?: { title?: string; onStart?: () => void; onReady?: () => void; onEnd?: () => void },
 ): boolean {
   if (!canSpeak()) return false;
   const cleaned = cleanTextForSpeech(text);
   if (!cleaned) return false;
   stopSpeaking();
   const seq = speechSeq;
-  opts?.onStart?.();
-
   const chunks = splitSpeechChunks(cleaned);
+  const label = opts?.title?.trim() || cleaned.slice(0, 56);
+
+  emit({
+    active: true,
+    paused: false,
+    preparing: true,
+    title: label,
+    chunkIndex: 1,
+    chunkTotal: chunks.length,
+    rate: currentRate,
+  });
+  opts?.onStart?.();
 
   void (async () => {
     let nextPromise = fetchTtsBlob(chunks[0]);
     for (let i = 0; i < chunks.length; i++) {
       if (seq !== speechSeq) return;
+      emit({ chunkIndex: i + 1, chunkTotal: chunks.length });
       const blob = await nextPromise;
       if (seq !== speechSeq) return;
 
@@ -212,7 +306,10 @@ export function speakPtBr(
         return;
       }
 
-      if (i === 0) opts?.onReady?.();
+      if (i === 0) {
+        emit({ preparing: false, paused: false });
+        opts?.onReady?.();
+      }
       const played = await playBlob(blob, seq);
       if (seq !== speechSeq) return;
       if (!played) {
@@ -221,7 +318,10 @@ export function speakPtBr(
         return;
       }
     }
-    if (seq === speechSeq) opts?.onEnd?.();
+    if (seq === speechSeq) {
+      emit({ active: false, paused: false, preparing: false, title: "", chunkIndex: 0, chunkTotal: 0 });
+      opts?.onEnd?.();
+    }
   })();
 
   return true;

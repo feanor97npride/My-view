@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getEmailPlainText, summarizeNewsletterWithAI } from "@/lib/gmail";
-import { setNewsletterRules } from "@/lib/prefs";
+import { getNewsletterRules, setNewsletterRules } from "@/lib/prefs";
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 
 type Payload =
   | { action: "body"; messageId: string }
   | { action: "summary"; messageId: string; subject?: string }
-  | { action: "rules"; rules: string[] };
+  | { action: "rules"; rules: string[] }
+  | { action: "addRule"; rule: string };
 
 export async function POST(req: Request) {
   const session = await auth();
@@ -44,6 +45,12 @@ export async function POST(req: Request) {
 
     if (body.action === "rules" && Array.isArray(body.rules)) {
       const saved = await setNewsletterRules(body.rules);
+      return NextResponse.json({ ok: true, rules: saved });
+    }
+
+    if (body.action === "addRule" && typeof body.rule === "string" && body.rule.trim()) {
+      const current = await getNewsletterRules().catch(() => []);
+      const saved = await setNewsletterRules([...current, body.rule.trim()]);
       return NextResponse.json({ ok: true, rules: saved });
     }
 

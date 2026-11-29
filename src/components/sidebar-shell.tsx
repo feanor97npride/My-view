@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import FocusSidebarWidget from "@/components/focus-sidebar-widget";
 import { MvaBrand } from "@/components/mva-brand";
 import NavLinks from "@/components/nav-links";
 import { DictateTrigger } from "@/components/quick-dictate";
@@ -139,6 +140,8 @@ export default function SidebarShell({
           </kbd>
         )}
       </button>
+
+      <FocusSidebarWidget collapsed={collapsed} />
 
       {!collapsed && (
         <div className="rounded-2xl border border-line p-3 text-xs" style={{ background: "var(--surface-3)" }}>

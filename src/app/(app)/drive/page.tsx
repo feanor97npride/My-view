@@ -39,10 +39,11 @@ export default async function DrivePage() {
 
   return (
     <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 px-3 py-4 sm:p-4 md:px-8 md:py-8 xl:px-10">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm text-mute">Arquivos recentes, busca por texto e criação rápida de Google Docs</p>
-          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl md:text-4xl">Google Drive</h1>
+      <header className="spring-card spring-d1 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <span className="kicker">Google Drive</span>
+          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl md:text-4xl">Arquivos e Docs</h1>
+          <p className="m-0 text-sm text-mute">Arquivos recentes, busca por texto e criação rápida de Google Docs</p>
         </div>
       </header>
 
