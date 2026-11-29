@@ -19,12 +19,16 @@ export default function SidebarShell({
   userName,
   themeToggle,
   signOut,
+  allowedModules,
+  isAdmin = false,
 }: {
   badges: Record<string, number>;
   nextMeeting: SidebarMeeting | null;
   userName: string;
   themeToggle: ReactNode;
   signOut: ReactNode;
+  allowedModules?: string[];
+  isAdmin?: boolean;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [shortcut, setShortcut] = useState("⌘K");
@@ -96,7 +100,7 @@ export default function SidebarShell({
 
       <DictateTrigger collapsed={collapsed} />
 
-      <NavLinks variant="side" badges={badges} collapsed={collapsed} />
+      <NavLinks variant="side" badges={badges} collapsed={collapsed} allowedModules={allowedModules} isAdmin={isAdmin} />
 
       <button
         type="button"

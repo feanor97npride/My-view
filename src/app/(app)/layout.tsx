@@ -1,5 +1,6 @@
 import { cache, Suspense } from "react";
 import { auth, signOut } from "@/auth";
+import { getCurrentUserAccess } from "@/lib/access";
 import { primaryTz, upcomingTimed } from "@/lib/calendar";
 import { urgentTasksCount } from "@/lib/clickup";
 import { unreadActionCount } from "@/lib/gmail";
@@ -12,6 +13,7 @@ import MeetingBanner from "@/components/meeting-banner";
 import { MvaBrand } from "@/components/mva-brand";
 import NavLinks from "@/components/nav-links";
 import QuickDictate from "@/components/quick-dictate";
+import RouteAccessGuard from "@/components/route-access-guard";
 import SidebarShell, { type SidebarMeeting } from "@/components/sidebar-shell";
 import ThemeToggle from "@/components/theme-toggle";
 import VoiceAssistantMode, { VoiceModeTrigger } from "@/components/voice-assistant-mode";
@@ -58,7 +60,15 @@ const getLayoutChromeData = cache(async () => {
   return { badges, meetings, windowMin, nextMeeting, taskCount, mailCount };
 });
 
-async function SidebarWithData({ userName }: { userName: string }) {
+async function SidebarWithData({
+  userName,
+  allowedModules,
+  isAdmin,
+}: {
+  userName: string;
+  allowedModules: string[];
+  isAdmin: boolean;
+}) {
   const { badges, nextMeeting } = await getLayoutChromeData();
   return (
     <SidebarShell
@@ -67,13 +77,15 @@ async function SidebarWithData({ userName }: { userName: string }) {
       userName={userName}
       themeToggle={<ThemeToggle />}
       signOut={<SignOut />}
+      allowedModules={allowedModules}
+      isAdmin={isAdmin}
     />
   );
 }
 
-async function BottomNavWithData() {
+async function BottomNavWithData({ allowedModules, isAdmin }: { allowedModules: string[]; isAdmin: boolean }) {
   const { badges } = await getLayoutChromeData();
-  return <NavLinks variant="bottom" badges={badges} />;
+  return <NavLinks variant="bottom" badges={badges} allowedModules={allowedModules} isAdmin={isAdmin} />;
 }
 
 async function LiveMeetingBanner() {
@@ -100,6 +112,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return <>{children}</>;
   }
   const name = session.user?.name ?? "Usuário";
+  const access = await getCurrentUserAccess();
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -117,10 +130,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             userName={name}
             themeToggle={<ThemeToggle />}
             signOut={<SignOut />}
+            allowedModules={access.allowedModules}
+            isAdmin={access.isAdmin}
           />
         }
       >
-        <SidebarWithData userName={name} />
+        <SidebarWithData userName={name} allowedModules={access.allowedModules} isAdmin={access.isAdmin} />
       </Suspense>
 
       <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line bg-card/90 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 backdrop-blur-md md:hidden">
@@ -139,17 +154,25 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <LiveMeetingBanner />
         </Suspense>
         <div id="conteudo" tabIndex={-1} className="page-enter outline-none">
-          {children}
+          <RouteAccessGuard
+            allowedModules={access.allowedModules}
+            isAdmin={access.isAdmin}
+            active={access.active}
+          >
+            {children}
+          </RouteAccessGuard>
         </div>
       </div>
 
-      <Suspense fallback={<NavLinks variant="bottom" badges={{}} />}>
-        <BottomNavWithData />
+      <Suspense
+        fallback={<NavLinks variant="bottom" badges={{}} allowedModules={access.allowedModules} isAdmin={access.isAdmin} />}
+      >
+        <BottomNavWithData allowedModules={access.allowedModules} isAdmin={access.isAdmin} />
       </Suspense>
       <Suspense fallback={null}>
         <LiveAlertsPopup />
       </Suspense>
-      <CommandPalette />
+      <CommandPalette allowedModules={access.allowedModules} isAdmin={access.isAdmin} />
       <AssistantDrawer />
       <VoiceAssistantMode />
       <QuickDictate />

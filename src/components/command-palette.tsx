@@ -50,7 +50,13 @@ export function CommandTrigger({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export default function CommandPalette() {
+export default function CommandPalette({
+  allowedModules,
+  isAdmin = false,
+}: {
+  allowedModules?: string[];
+  isAdmin?: boolean;
+} = {}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"search" | "new-task">("search");
@@ -63,8 +69,9 @@ export default function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const taskInputRef = useRef<HTMLInputElement>(null);
 
-  const commands: Command[] = useMemo(
-    () => [
+  const commands: Command[] = useMemo(() => {
+    const canSee = (href: string) => !allowedModules || allowedModules.includes(href);
+    return [
       {
         id: "assistant",
         label: "✨ Abrir Assistente Pessoal",
@@ -107,18 +114,19 @@ export default function CommandPalette() {
           startFocusTimer({ title: query.trim() || "Sessão de foco", minutes: 25 });
         },
       },
-      { id: "hoje", label: "Ir para Hoje", group: "Navegação", keywords: "inicio cockpit agenda tarefas", run: () => { setOpen(false); router.push("/"); } },
-      { id: "semana", label: "Ir para Semana", group: "Navegação", keywords: "calendario carga dias", run: () => { setOpen(false); router.push("/semana"); } },
-      { id: "clickup", label: "Ir para ClickUp", group: "Navegação", keywords: "tarefas sprint listas kanban", run: () => { setOpen(false); router.push("/clickup"); } },
-      { id: "emails", label: "Ir para E-mails", group: "Navegação", keywords: "triagem inbox gmail", run: () => { setOpen(false); router.push("/emails"); } },
-      { id: "newsletters", label: "Ir para Newsletters em Áudio", group: "Navegação", keywords: "newsletter audio ia geopolitica resumo ouvir", run: () => { setOpen(false); router.push("/newsletters"); } },
-      { id: "drive", label: "Ir para Google Drive", group: "Navegação", keywords: "drive arquivos docs planilhas pdf", run: () => { setOpen(false); router.push("/drive"); } },
-      { id: "emails-acao", label: "E-mails: Fila Ação", group: "E-mails", keywords: "urgente responder", run: () => { setOpen(false); router.push("/emails?categoria=acao"); } },
-      { id: "emails-fin", label: "E-mails: Fila Financeiro", group: "E-mails", keywords: "boletos contas pagar", run: () => { setOpen(false); router.push("/emails?categoria=financeiro"); } },
-      { id: "github", label: "Ir para GitHub Live", group: "Navegação", keywords: "repositorios commits actions ci", run: () => { setOpen(false); router.push("/github"); } },
-      { id: "conhecimento", label: "Ir para Base de Conhecimento", group: "Navegação", keywords: "aprendizados licoes kes projeto", run: () => { setOpen(false); router.push("/conhecimento"); } },
-      { id: "indicadores", label: "Ir para Indicadores", group: "Navegação", keywords: "metricas grafico saude", run: () => { setOpen(false); router.push("/indicadores"); } },
-      { id: "config", label: "Ir para Configurações", group: "Navegação", keywords: "preferencias regras clickup", run: () => { setOpen(false); router.push("/configuracoes"); } },
+      ...(canSee("/") ? [{ id: "hoje", label: "Ir para Hoje", group: "Navegação", keywords: "inicio cockpit agenda tarefas", run: () => { setOpen(false); router.push("/"); } }] : []),
+      ...(canSee("/semana") ? [{ id: "semana", label: "Ir para Semana", group: "Navegação", keywords: "calendario carga dias", run: () => { setOpen(false); router.push("/semana"); } }] : []),
+      ...(canSee("/clickup") ? [{ id: "clickup", label: "Ir para ClickUp", group: "Navegação", keywords: "tarefas sprint listas kanban", run: () => { setOpen(false); router.push("/clickup"); } }] : []),
+      ...(canSee("/emails") ? [{ id: "emails", label: "Ir para E-mails", group: "Navegação", keywords: "triagem inbox gmail", run: () => { setOpen(false); router.push("/emails"); } }] : []),
+      ...(canSee("/newsletters") ? [{ id: "newsletters", label: "Ir para Newsletters em Áudio", group: "Navegação", keywords: "newsletter audio ia geopolitica resumo ouvir", run: () => { setOpen(false); router.push("/newsletters"); } }] : []),
+      ...(canSee("/drive") ? [{ id: "drive", label: "Ir para Google Drive", group: "Navegação", keywords: "drive arquivos docs planilhas pdf", run: () => { setOpen(false); router.push("/drive"); } }] : []),
+      ...(canSee("/emails") ? [{ id: "emails-acao", label: "E-mails: Fila Ação", group: "E-mails", keywords: "urgente responder", run: () => { setOpen(false); router.push("/emails?categoria=acao"); } }] : []),
+      ...(canSee("/emails") ? [{ id: "emails-fin", label: "E-mails: Fila Financeiro", group: "E-mails", keywords: "boletos contas pagar", run: () => { setOpen(false); router.push("/emails?categoria=financeiro"); } }] : []),
+      ...(canSee("/github") ? [{ id: "github", label: "Ir para GitHub Live", group: "Navegação", keywords: "repositorios commits actions ci", run: () => { setOpen(false); router.push("/github"); } }] : []),
+      ...(canSee("/conhecimento") ? [{ id: "conhecimento", label: "Ir para Base de Conhecimento", group: "Navegação", keywords: "aprendizados licoes kes projeto", run: () => { setOpen(false); router.push("/conhecimento"); } }] : []),
+      ...(canSee("/indicadores") ? [{ id: "indicadores", label: "Ir para Indicadores", group: "Navegação", keywords: "metricas grafico saude", run: () => { setOpen(false); router.push("/indicadores"); } }] : []),
+      ...(canSee("/configuracoes") ? [{ id: "config", label: "Ir para Configurações", group: "Navegação", keywords: "preferencias regras clickup", run: () => { setOpen(false); router.push("/configuracoes"); } }] : []),
+      ...(isAdmin ? [{ id: "admin", label: "Ir para Administração", group: "Navegação", keywords: "admin usuarios permissoes acesso telas menus", run: () => { setOpen(false); router.push("/admin"); } }] : []),
       {
         id: "tema",
         label: "Alternar tema Claro / Escuro",
@@ -137,9 +145,8 @@ export default function CommandPalette() {
           }
         },
       },
-    ],
-    [query, router],
-  );
+    ];
+  }, [query, router, allowedModules, isAdmin]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

@@ -22,6 +22,14 @@ const LINKS = [
   },
 ];
 
+const ADMIN_LINK = {
+  href: "/admin",
+  label: "Admin",
+  sideLabel: "Administração",
+  badgeLabel: "",
+  icon: "M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4zM9 12l2 2 4-4",
+};
+
 const EMAIL_QUEUES = [
   { href: "/emails?categoria=acao", label: "Ação", color: "var(--cat-acao)" },
   { href: "/emails?categoria=financeiro", label: "Financeiro", color: "var(--cat-financeiro)" },
@@ -31,13 +39,22 @@ export default function NavLinks({
   variant,
   badges = {},
   collapsed = false,
+  allowedModules,
+  isAdmin = false,
 }: {
   variant: "side" | "bottom";
   badges?: Record<string, number>;
   collapsed?: boolean;
+  allowedModules?: string[];
+  isAdmin?: boolean;
 }) {
   const path = usePathname();
   const side = variant === "side";
+
+  const visibleLinks = [
+    ...(allowedModules ? LINKS.filter((l) => allowedModules.includes(l.href)) : LINKS),
+    ...(isAdmin ? [ADMIN_LINK] : []),
+  ];
 
   return (
     <nav
@@ -48,7 +65,7 @@ export default function NavLinks({
           : "fixed inset-x-0 bottom-0 z-20 flex items-center overflow-x-auto border-t border-line bg-card/95 px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
       }
     >
-      {LINKS.map((l) => {
+      {visibleLinks.map((l) => {
         const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
         const count = badges[l.href] ?? 0;
         const badgeTitle = count > 0 && l.badgeLabel ? `${count} ${l.badgeLabel}` : undefined;
