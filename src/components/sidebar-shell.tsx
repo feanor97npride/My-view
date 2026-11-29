@@ -64,7 +64,7 @@ export default function SidebarShell({
 
   return (
     <aside
-      className={`hidden shrink-0 flex-col gap-3.5 border-r border-line bg-card p-3.5 transition-[width] duration-200 md:sticky md:top-0 md:flex md:h-screen ${
+      className={`relative z-10 hidden shrink-0 flex-col gap-3.5 border-r border-line bg-card p-3.5 transition-[width] duration-200 md:sticky md:top-0 md:flex md:h-screen ${
         collapsed ? "w-[76px]" : "w-[252px]"
       }`}
     >
@@ -102,10 +102,11 @@ export default function SidebarShell({
         <DictateTrigger collapsed={collapsed} />
       </div>
 
-      <div className="sidebar-scroll -mr-1.5 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1.5">
-        <NavLinks variant="side" badges={badges} collapsed={collapsed} allowedModules={allowedModules} isAdmin={isAdmin} />
+      <div className="sidebar-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-1.5">
+        <div className="flex flex-col gap-3">
+          <NavLinks variant="side" badges={badges} collapsed={collapsed} allowedModules={allowedModules} isAdmin={isAdmin} />
 
-        <div className="flex flex-col gap-2 border-t border-line/70 pt-3">
+          <div className="flex flex-col gap-2 border-t border-line/70 pt-3">
           <button
             type="button"
             onClick={openPalette}
@@ -168,6 +169,7 @@ export default function SidebarShell({
               </p>
             </div>
           )}
+          </div>
         </div>
       </div>
 

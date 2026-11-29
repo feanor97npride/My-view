@@ -383,17 +383,11 @@ export default function NavLinks({
               </span>
             </button>
 
-            <div
-              className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                isCollapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
-              }`}
-            >
-              <div className="overflow-hidden">
-                <div className="flex flex-col gap-0.5 pt-1 pb-1">
-                  {group.items.map((item) => renderLinkItem(item))}
-                </div>
+            {!isCollapsed && (
+              <div className="flex flex-col gap-0.5 pt-1 pb-1">
+                {group.items.map((item) => renderLinkItem(item))}
               </div>
-            </div>
+            )}
           </div>
         );
       })}
