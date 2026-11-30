@@ -457,8 +457,56 @@ body {
   background: var(--mute);
 }
 
+@keyframes kbCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.kb-card-enter {
+  animation: kbCardEnter 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes kbPanelOpen {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kb-panel-open {
+  animation: kbPanelOpen 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes kbHighlightPulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 55%, transparent);
+    border-color: var(--primary);
+  }
+  65% {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--primary) 0%, transparent);
+    border-color: var(--primary);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent);
+  }
+}
+
+.kb-highlight-pulse {
+  animation: kbHighlightPulse 1.4s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .page-enter, .spring-card, .toast-enter, .toast-bar, .pulse-line, .mva-float, .live-dot::after, .mva-shimmer {
+  .page-enter, .spring-card, .toast-enter, .toast-bar, .pulse-line, .mva-float, .live-dot::after, .mva-shimmer, .kb-card-enter, .kb-panel-open, .kb-highlight-pulse {
     animation: none !important;
     stroke-dashoffset: 0 !important;
   }

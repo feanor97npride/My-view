@@ -1,84 +1,72 @@
-import Link from "next/link";
-import { BentoCard, SectionHeader } from "@/components/ui";
+import { BentoCard } from "@/components/ui";
 import { ultimaSemana } from "@/lib/kb";
 import { carregarBase } from "@/lib/kb-store";
+import ConhecimentoHub, { type ProjectSummary } from "./conhecimento-hub";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Base de Conhecimento Interna" };
 
-function formatBrDate(isoDate: string | null): string {
-  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return "—";
-  const [y, m, d] = isoDate.split("-");
-  return `${d}/${m}/${y}`;
-}
-
 export default function ConhecimentoPage() {
   const { base, erro } = carregarBase();
 
-  return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 md:p-8">
-      <header className="flex flex-col gap-1.5">
-        <span className="text-xs font-semibold uppercase tracking-wider text-mute">Área privada</span>
-        <h1 className="font-display text-3xl font-bold tracking-tight">Base de Conhecimento Interna</h1>
-        <p className="m-0 text-sm text-mute">
-          Registros semanais de decisões, aprendizados e contornos práticos consolidados por projeto.
-        </p>
-      </header>
-
-      {erro && (
+  if (erro) {
+    return (
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 md:p-8">
+        <header className="flex flex-col gap-1.5">
+          <span className="kicker">Base de Conhecimento · MVA Solutions</span>
+          <h1 className="m-0 font-display text-3xl font-bold tracking-tight">Base de Conhecimento Interna</h1>
+        </header>
         <BentoCard className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="chip chip-amber">Configuração pendente</span>
           </div>
           <p className="m-0 text-sm text-ink">{erro}</p>
         </BentoCard>
-      )}
+      </main>
+    );
+  }
 
-      {!erro && base.projetos.length === 0 && (
-        <BentoCard className="flex flex-col gap-2">
-          <SectionHeader
-            title="Nenhum projeto publicado ainda"
-            subtitle="Execute a carga inicial (scripts/kb.ts append) para publicar o primeiro lote cifrado."
-          />
-        </BentoCard>
-      )}
+  const summaries: ProjectSummary[] = base.projetos.map((projeto) => {
+    const entradas = base.entradas.filter((e) => e.projeto === projeto.id);
+    const semanas = base.semanas.filter((s) => s.projeto === projeto.id);
+    const alto = entradas.filter((e) => e.impacto === "alto").length;
+    const medio = entradas.filter((e) => e.impacto === "medio").length;
+    const baixo = entradas.filter((e) => e.impacto === "baixo").length;
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {base.projetos.map((projeto) => {
-          const entradas = base.entradas.filter((e) => e.projeto === projeto.id);
-          const alto = entradas.filter((e) => e.impacto === "alto").length;
-          const ult = ultimaSemana(base, projeto.id);
-          const subtitle = [projeto.cliente, projeto.descricao].filter(Boolean).join(" · ");
+    const temaCount = new Map<string, number>();
+    for (const e of entradas) {
+      temaCount.set(e.tema, (temaCount.get(e.tema) ?? 0) + 1);
+    }
+    const topTemas = [...temaCount.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([tema, count]) => ({ tema, count }));
 
-          return (
-            <BentoCard key={projeto.id} className="spring-card flex flex-col justify-between gap-5">
-              <div className="flex flex-col gap-3">
-                <SectionHeader
-                  title={`Aprendizados do projeto ${projeto.nome}`}
-                  subtitle={subtitle || undefined}
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="chip chip-slate tabular-nums">
-                    {entradas.length} {entradas.length === 1 ? "registro" : "registros"}
-                  </span>
-                  <span className="chip chip-red tabular-nums">
-                    {alto} de impacto alto
-                  </span>
-                  <span className="chip chip-blue tabular-nums">
-                    Última consolidação {formatBrDate(ult)}
-                  </span>
-                </div>
-              </div>
+    const destaqueLicao = base.top3[projeto.id]?.licoes?.[0] ?? null;
+    const ultimaEntrada = [...entradas].sort((a, b) => b.data.localeCompare(a.data))[0];
 
-              <div className="flex justify-end">
-                <Link href={`/conhecimento/${projeto.id}`} className="btn btn-primary spring-btn no-underline">
-                  Abrir
-                </Link>
-              </div>
-            </BentoCard>
-          );
-        })}
-      </div>
+    return {
+      projeto,
+      totalEntradas: entradas.length,
+      alto,
+      medio,
+      baixo,
+      totalSemanas: semanas.length,
+      ultimaConsolidacao: ultimaSemana(base, projeto.id),
+      topTemas,
+      destaqueLicao,
+      ultimoAprendizado: ultimaEntrada?.aprendizado ?? null,
+    };
+  });
+
+  return (
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 md:p-8">
+      <ConhecimentoHub
+        summaries={summaries}
+        entradas={base.entradas}
+        totalSemanas={base.semanas.length}
+        atualizadoEm={base.atualizadoEm}
+      />
     </main>
   );
 }
