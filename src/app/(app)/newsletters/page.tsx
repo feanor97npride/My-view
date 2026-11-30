@@ -5,7 +5,7 @@ import RefreshButton from "@/components/refresh-button";
 import RetryNotice from "@/components/retry-notice";
 import { primaryTz } from "@/lib/calendar";
 import { gmailThreadUrl, shortDate } from "@/lib/email-view";
-import { syncEmails } from "@/lib/gmail";
+import { searchNewsletterEmails, syncEmails } from "@/lib/gmail";
 import { matchesNewsletter, type NewsletterItem } from "@/lib/newsletter";
 import { getNewsletterRules } from "@/lib/prefs";
 
@@ -24,29 +24,39 @@ export default async function NewslettersPage() {
   }
 
   const account = session.user?.email ?? "";
-  const [rules, mail, tz] = await Promise.all([
+  const [rules, tz] = await Promise.all([
     getNewsletterRules().catch(() => []),
-    syncEmails(token).catch((e: Error) => e),
     primaryTz(token).catch(() => "UTC"),
   ]);
 
+  // Direct Gmail search for all configured newsletter rules (last 14 days, all mail — not limited to top 20 inbox messages).
+  const direct = await searchNewsletterEmails(token, rules).catch((e: Error) => e);
+  const fallbackMail = direct instanceof Error ? await syncEmails(token).catch((e: Error) => e) : null;
+
+  const rawList =
+    Array.isArray(direct)
+      ? direct
+      : fallbackMail && !(fallbackMail instanceof Error)
+        ? fallbackMail.emails.filter((m) => matchesNewsletter(m, rules))
+        : [];
+
+  const gmailError =
+    direct instanceof Error && (fallbackMail instanceof Error || !fallbackMail)
+      ? direct.message
+      : null;
+
   const now = new Date();
-  const matched: NewsletterItem[] =
-    mail && !(mail instanceof Error)
-      ? mail.emails
-          .filter((m) => matchesNewsletter(m, rules))
-          .map((m) => ({
-            id: m.id,
-            threadId: m.threadId,
-            sender: m.sender,
-            subject: m.subject,
-            snippet: m.snippet,
-            receivedAt: m.receivedAt.toISOString(),
-            when: shortDate(m.receivedAt, now, tz),
-            unread: m.unread,
-            url: gmailThreadUrl(account, m.threadId),
-          }))
-      : [];
+  const matched: NewsletterItem[] = rawList.map((m) => ({
+    id: m.id,
+    threadId: m.threadId,
+    sender: m.sender,
+    subject: m.subject,
+    snippet: m.snippet,
+    receivedAt: m.receivedAt.toISOString(),
+    when: shortDate(m.receivedAt, now, tz),
+    unread: m.unread,
+    url: gmailThreadUrl(account, m.threadId),
+  }));
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 md:p-8">
@@ -61,7 +71,7 @@ export default async function NewslettersPage() {
         </p>
       </header>
 
-      {mail instanceof Error && <RetryNotice message={`Gmail indisponível: ${mail.message}`} />}
+      {gmailError && <RetryNotice message={`Gmail indisponível: ${gmailError}`} />}
 
       <NewsletterPlayer items={matched} rules={rules} mode="full" />
     </main>

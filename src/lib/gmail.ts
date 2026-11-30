@@ -1,12 +1,13 @@
 // Read-only Gmail metadata (sender, subject, date, unread) classified into categories.
 // Bodies are never fetched or stored. The short Gmail snippet is shown in the list but kept in memory only.
 import { neon } from "@neondatabase/serverless";
-import { revalidateTag, unstable_cache } from "next/cache";
+import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { ANTHROPIC_MODEL } from "./ai";
 import { BULK_CATEGORIES, CATEGORIES, categorize, isCategory, parseCategory, type Category, type EmailRule } from "./email-rules";
 import { pickAwaiting, type Awaiting, type EmailItem, type ThreadLike } from "./email-view";
 import { logWarn } from "./logger";
+import { buildNewsletterGmailQuery } from "./newsletter";
 import { getEmailRules } from "./prefs";
 import { getCurrentUserEmail } from "./user";
 
@@ -434,6 +435,66 @@ export const syncEmails = cache(async (token: string, pageToken?: string) => {
     }),
     nextPageToken: raw.nextPageToken,
   };
+});
+
+type RawNewsletterEmail = {
+  id: string;
+  threadId: string;
+  sender: string;
+  subject: string;
+  snippet: string;
+  receivedAt: string;
+  unread: boolean;
+};
+
+const NEWSLETTER_META_FIELDS = "id,threadId,internalDate,labelIds,snippet,payload/headers";
+
+const cachedSearchNewsletters = unstable_cache(
+  async (userEmail: string, query: string, token: string): Promise<RawNewsletterEmail[]> => {
+    void userEmail;
+    const list = await gget<{ messages?: { id: string }[] }>(
+      `/messages?q=${encodeURIComponent(query)}&maxResults=15`,
+      token,
+    );
+    const ids = list.messages ?? [];
+    if (ids.length === 0) return [];
+    const msgs = await mapConcurrent(ids, 3, (m) =>
+      gget<GMsg>(
+        `/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&fields=${encodeURIComponent(NEWSLETTER_META_FIELDS)}`,
+        token,
+      ),
+    );
+    return msgs
+      .map((m) => {
+        const headers = m.payload?.headers ?? [];
+        const h = (n: string) => headers.find((x) => x.name.toLowerCase() === n.toLowerCase())?.value ?? "";
+        const ts = Number(m.internalDate);
+        const receivedAt = Number.isFinite(ts) && ts > 0 ? new Date(ts).toISOString() : new Date().toISOString();
+        return {
+          id: m.id,
+          threadId: m.threadId,
+          sender: h("From"),
+          subject: h("Subject") || "(sem assunto)",
+          snippet: m.snippet ?? "",
+          receivedAt,
+          unread: (m.labelIds ?? []).includes("UNREAD"),
+        };
+      })
+      .sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt));
+  },
+  ["gmail-newsletters"],
+  { revalidate: 300, tags: ["emails"] },
+);
+
+export const searchNewsletterEmails = cache(async (token: string, rules: readonly string[]) => {
+  const query = buildNewsletterGmailQuery(rules);
+  if (!query) return [];
+  const userEmail = (await getCurrentUserEmail()) ?? "";
+  const raw = await cachedSearchNewsletters(userEmail, query, token);
+  return raw.map((e) => ({
+    ...e,
+    receivedAt: new Date(e.receivedAt),
+  }));
 });
 
 async function fetchEmailCountsByUser(userEmail: string): Promise<Record<string, number>> {

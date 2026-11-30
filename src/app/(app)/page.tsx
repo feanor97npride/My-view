@@ -20,7 +20,7 @@ import { cachedListStatuses, openTasks } from "@/lib/clickup";
 import { staticAlerts, summarize } from "@/lib/day-summary";
 import { gmailThreadUrl, shortDate } from "@/lib/email-view";
 import { originsByTask } from "@/lib/links";
-import { awaitingReply, syncEmails } from "@/lib/gmail";
+import { awaitingReply, searchNewsletterEmails, syncEmails } from "@/lib/gmail";
 import { matchesNewsletter } from "@/lib/newsletter";
 import {
   type AutomationState,
@@ -68,10 +68,11 @@ export default async function Home() {
   const listIds = [...new Set(urgentRaw.map((t) => t.listId).filter(Boolean))];
   const urgentIds = urgentRaw.map((t) => t.id);
 
-  // Rodada 2: timeline (depende de selected), waiting (depende de awaitingDays), statuses e origins (dependem de tasks)
-  const [today, waiting, origins, ...statusEntries] = await Promise.all([
+  // Rodada 2: timeline (depende de selected), waiting (depende de awaitingDays), newsletters (busca direta), statuses e origins (dependem de tasks)
+  const [today, waiting, directNewsletters, origins, ...statusEntries] = await Promise.all([
     token ? timeline(token, new Date(), 1, selected) : Promise.resolve(null),
     token && email ? awaitingReply(token, email, awaitingDays).catch(() => null) : Promise.resolve(null),
+    token && newsletterRules.length > 0 ? searchNewsletterEmails(token, newsletterRules).catch(() => null) : Promise.resolve(null),
     urgentIds.length > 0
       ? originsByTask(urgentIds).catch(() => ({}) as Awaited<ReturnType<typeof originsByTask>>)
       : Promise.resolve({} as Awaited<ReturnType<typeof originsByTask>>),
@@ -92,23 +93,23 @@ export default async function Home() {
   const dueToday = Array.isArray(tasks) ? tasks.filter((t) => t.bucket === "today").length : 0;
   const account = session?.user?.email ?? "";
   const actions = mail && !(mail instanceof Error) ? mail.emails.filter((e) => filaOf(e.category) === "acao" && e.unread) : [];
-  const newsletters =
-    mail && !(mail instanceof Error)
-      ? mail.emails
-          .filter((e) => matchesNewsletter(e, newsletterRules))
-          .slice(0, 4)
-          .map((e) => ({
-            id: e.id,
-            threadId: e.threadId,
-            sender: e.sender,
-            subject: e.subject,
-            snippet: e.snippet,
-            receivedAt: e.receivedAt.toISOString(),
-            when: shortDate(e.receivedAt, now, tz),
-            unread: e.unread,
-            url: gmailThreadUrl(account, e.threadId),
-          }))
-      : [];
+  const newsletterSource =
+    Array.isArray(directNewsletters)
+      ? directNewsletters
+      : mail && !(mail instanceof Error)
+        ? mail.emails.filter((e) => matchesNewsletter(e, newsletterRules))
+        : [];
+  const newsletters = newsletterSource.slice(0, 4).map((e) => ({
+    id: e.id,
+    threadId: e.threadId,
+    sender: e.sender,
+    subject: e.subject,
+    snippet: e.snippet,
+    receivedAt: e.receivedAt.toISOString(),
+    when: shortDate(e.receivedAt, now, tz),
+    unread: e.unread,
+    url: gmailThreadUrl(account, e.threadId),
+  }));
   const nextEvent = today?.events.find((e) => !e.allDay && e.start > now);
 
   // Summary and alerts: a source that failed is null, so it is left out instead of showing a false zero.

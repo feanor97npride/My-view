@@ -226,7 +226,7 @@ export default function NewsletterPlayer({
     <div className="flex flex-col gap-4">
       <BentoCard className="flex flex-col gap-4">
         <SectionHeader
-          title={mode === "compact" ? "Newsletters em áudio" : "Resumos e Newsletters (últimos 7 dias)"}
+          title={mode === "compact" ? "Newsletters em áudio" : "Resumos e Newsletters (últimos 14 dias)"}
           subtitle={
             mode === "compact"
               ? "Seus resumos diários (IA, Geopolítica e outros) prontos para ouvir."
