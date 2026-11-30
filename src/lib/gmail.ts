@@ -7,7 +7,7 @@ import { ANTHROPIC_MODEL } from "./ai";
 import { BULK_CATEGORIES, CATEGORIES, categorize, isCategory, parseCategory, type Category, type EmailRule } from "./email-rules";
 import { pickAwaiting, type Awaiting, type EmailItem, type ThreadLike } from "./email-view";
 import { logWarn } from "./logger";
-import { buildNewsletterGmailQuery } from "./newsletter";
+import { buildNewsletterGmailQuery, matchesNewsletter } from "./newsletter";
 import { getEmailRules } from "./prefs";
 import { getCurrentUserEmail } from "./user";
 
@@ -453,7 +453,7 @@ const cachedSearchNewsletters = unstable_cache(
   async (userEmail: string, query: string, token: string): Promise<RawNewsletterEmail[]> => {
     void userEmail;
     const list = await gget<{ messages?: { id: string }[] }>(
-      `/messages?q=${encodeURIComponent(query)}&maxResults=30`,
+      `/messages?q=${encodeURIComponent(query)}&maxResults=40`,
       token,
     );
     const ids = list.messages ?? [];
@@ -482,7 +482,7 @@ const cachedSearchNewsletters = unstable_cache(
       })
       .sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt));
   },
-  ["gmail-newsletters"],
+  ["gmail-newsletters-v2"],
   { revalidate: 300, tags: ["emails"] },
 );
 
@@ -491,10 +491,12 @@ export const searchNewsletterEmails = cache(async (token: string, rules: readonl
   if (!query) return [];
   const userEmail = (await getCurrentUserEmail()) ?? "";
   const raw = await cachedSearchNewsletters(userEmail, query, token);
-  return raw.map((e) => ({
-    ...e,
-    receivedAt: new Date(e.receivedAt),
-  }));
+  return raw
+    .filter((e) => matchesNewsletter(e, rules))
+    .map((e) => ({
+      ...e,
+      receivedAt: new Date(e.receivedAt),
+    }));
 });
 
 async function fetchEmailCountsByUser(userEmail: string): Promise<Record<string, number>> {

@@ -26,27 +26,83 @@ export function matchesNewsletter(
   });
 }
 
+const PT_ACCENT_VARIANTS: Record<string, string> = {
+  diario: "diário",
+  diaria: "diária",
+  noticias: "notícias",
+  noticia: "notícia",
+  politico: "político",
+  politica: "política",
+  geopolitico: "geopolítico",
+  geopolitica: "geopolítica",
+  economico: "econômico",
+  economia: "economia",
+  relatorio: "relatório",
+  analise: "análise",
+  estrategico: "estratégico",
+  resumo: "resumo",
+  tecnologia: "tecnologia",
+  mercado: "mercado",
+  financas: "finanças",
+  negocios: "negócios",
+  juridico: "jurídico",
+  saude: "saúde",
+  educacao: "educação",
+  inovacao: "inovação",
+};
+
+const STOP_WORDS = new Set(["de", "da", "do", "das", "dos", "e", "em", "no", "na", "para", "por", "com", "os", "as"]);
+
+function withPtAccents(phrase: string): string {
+  return phrase
+    .split(/\s+/)
+    .map((w) => PT_ACCENT_VARIANTS[w.toLowerCase()] ?? w)
+    .join(" ");
+}
+
 /**
  * Builds a Gmail search query that finds all messages matching any configured
  * newsletter term (subject or sender) within the last 14 days, regardless of
- * inbox pagination or archive status.
+ * inbox pagination, archive status, or Portuguese accents.
  */
 export function buildNewsletterGmailQuery(rules: readonly string[]): string | null {
   const parts: string[] = [];
   const seen = new Set<string>();
+  const addPart = (clause: string) => {
+    const key = clause.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      parts.push(clause);
+    }
+  };
+
   for (const raw of rules) {
     const trimmed = raw.trim();
     if (!trimmed) continue;
     const safe = trimmed.replace(/"/g, "").slice(0, 80);
     const norm = normalizeNewsletterText(safe);
-    if (!norm || seen.has(norm)) continue;
-    seen.add(norm);
-    // Include both raw and accent-free/normalized variants if they differ? Gmail is accent-insensitive,
-    // so quoting the phrase matches both accented and unaccented subjects/senders.
+    if (!norm) continue;
+
     if (safe.includes("@") || (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(safe) && !safe.includes(" "))) {
-      parts.push(`from:${safe}`);
-    } else {
-      parts.push(`"${safe}"`);
+      addPart(`from:${safe}`);
+      continue;
+    }
+
+    // 1. Exact phrase as typed
+    addPart(`"${safe}"`);
+
+    // 2. Portuguese accented variant (Gmail quoted phrases are accent-sensitive!)
+    const accented = withPtAccents(norm);
+    if (accented !== safe.toLowerCase()) {
+      addPart(`"${accented}"`);
+    }
+
+    // 3. Accent-free subject fallback using words unlikely to carry accents,
+    //    so any Portuguese accent mismatch is still caught and then filtered locally by matchesNewsletter().
+    const words = norm.split(" ").filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
+    const accentFreeWords = words.filter((w) => !(w in PT_ACCENT_VARIANTS) || PT_ACCENT_VARIANTS[w] === w);
+    if (accentFreeWords.length >= 2) {
+      addPart(`subject:(${accentFreeWords.slice(0, 4).join(" ")})`);
     }
   }
   if (parts.length === 0) return null;
