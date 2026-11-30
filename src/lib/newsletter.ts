@@ -53,6 +53,60 @@ export function buildNewsletterGmailQuery(rules: readonly string[]): string | nu
   return `newer_than:14d (${parts.join(" OR ")})`;
 }
 
+export type NewsletterCategory = {
+  id: string;
+  label: string;
+  shortLabel: string;
+  chip: string;
+};
+
+export function classifyNewsletterGroup(
+  item: { sender: string; subject: string },
+  rules: readonly string[],
+): NewsletterCategory {
+  const hay = normalizeNewsletterText(`${item.sender} ${item.subject}`);
+
+  if (hay.includes("noticias de ia") || hay.includes("resumo diario de ia")) {
+    return {
+      id: "ia",
+      label: "Resumo Diário de Notícias de IA",
+      shortLabel: "IA",
+      chip: "chip-blue",
+    };
+  }
+
+  if (hay.includes("geopolitic") || hay.includes("geo politic")) {
+    return {
+      id: "geopolitica",
+      label: "Resumo Geo Político",
+      shortLabel: "Geo Político",
+      chip: "chip-violet",
+    };
+  }
+
+  for (const r of rules) {
+    const clean = normalizeNewsletterText(r);
+    if (!clean) continue;
+    if (hay.includes(clean)) {
+      const trimmed = r.trim();
+      const label = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+      return {
+        id: `rule:${clean}`,
+        label,
+        shortLabel: label.length > 18 ? `${label.slice(0, 17)}…` : label,
+        chip: "chip-teal",
+      };
+    }
+  }
+
+  return {
+    id: "outros",
+    label: "Outras Newsletters",
+    shortLabel: "Outros",
+    chip: "chip-slate",
+  };
+}
+
 export type NewsletterItem = {
   id: string;
   threadId: string;

@@ -2,11 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BentoCard, SectionHeader } from "@/components/ui";
 import { decodeEntities } from "@/lib/email-view";
-import type { NewsletterItem } from "@/lib/newsletter";
+import {
+  classifyNewsletterGroup,
+  normalizeNewsletterText,
+  type NewsletterCategory,
+  type NewsletterItem,
+} from "@/lib/newsletter";
 import { speakPtBr, stopSpeaking } from "@/lib/voice";
+
+type CategorizedGroup = {
+  category: NewsletterCategory;
+  items: NewsletterItem[];
+};
 
 export default function NewsletterPlayer({
   items,
@@ -22,10 +32,11 @@ export default function NewsletterPlayer({
   const [activeKind, setActiveKind] = useState<"full" | "summary" | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [loadingKind, setLoadingKind] = useState<"full" | "summary" | null>(null);
-  const [playingAll, setPlayingAll] = useState(false);
+  const [playingQueueKey, setPlayingQueueKey] = useState<string | null>(null);
   const [bodies, setBodies] = useState<Record<string, string>>({});
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<string>("all");
   const [error, setError] = useState<string | null>(null);
 
   // Rule management state (full mode)
@@ -45,6 +56,67 @@ export default function NewsletterPlayer({
     };
   }, []);
 
+  const categorizedGroups = useMemo<CategorizedGroup[]>(() => {
+    const map = new Map<string, CategorizedGroup>();
+
+    // Seed configured core categories so both "IA" and "Geo Político" always appear as separate lanes when monitored.
+    const normRules = ruleList.map((r) => normalizeNewsletterText(r));
+    if (normRules.some((r) => r.includes("noticias de ia") || r.includes("resumo diario de ia"))) {
+      map.set("ia", {
+        category: {
+          id: "ia",
+          label: "Resumo Diário de Notícias de IA",
+          shortLabel: "IA",
+          chip: "chip-blue",
+        },
+        items: [],
+      });
+    }
+    if (normRules.some((r) => r.includes("geopolitic") || r.includes("geo politic"))) {
+      map.set("geopolitica", {
+        category: {
+          id: "geopolitica",
+          label: "Resumo Geo Político",
+          shortLabel: "Geo Político",
+          chip: "chip-violet",
+        },
+        items: [],
+      });
+    }
+
+    for (const item of items) {
+      const cat = classifyNewsletterGroup(item, ruleList);
+      const existing = map.get(cat.id);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        map.set(cat.id, { category: cat, items: [item] });
+      }
+    }
+
+    return [...map.values()];
+  }, [items, ruleList]);
+
+  // In compact mode (Home), pick the newest item from each category first (round-robin) so both IA and Geo Político show up.
+  const compactItems = useMemo(() => {
+    if (mode !== "compact") return [];
+    const queues = categorizedGroups.filter((g) => g.items.length > 0).map((g) => ({ cat: g.category, list: g.items }));
+    const out: { item: NewsletterItem; category: NewsletterCategory }[] = [];
+    let round = 0;
+    while (out.length < 4) {
+      let added = false;
+      for (const q of queues) {
+        if (q.list[round] && out.length < 4) {
+          out.push({ item: q.list[round], category: q.cat });
+          added = true;
+        }
+      }
+      if (!added) break;
+      round += 1;
+    }
+    return out;
+  }, [mode, categorizedGroups]);
+
   const stopAll = () => {
     cancelledRef.current = true;
     stopSpeaking();
@@ -52,7 +124,7 @@ export default function NewsletterPlayer({
     setActiveKind(null);
     setLoadingId(null);
     setLoadingKind(null);
-    setPlayingAll(false);
+    setPlayingQueueKey(null);
   };
 
   const fetchFullText = async (item: NewsletterItem): Promise<string> => {
@@ -129,23 +201,22 @@ export default function NewsletterPlayer({
     }
   };
 
-  const playAllSequential = async () => {
-    if (playingAll) {
+  const playQueueSequential = async (queueKey: string, list: NewsletterItem[]) => {
+    if (playingQueueKey === queueKey) {
       stopAll();
       return;
     }
-    const visible = mode === "compact" ? items.slice(0, 4) : items;
-    if (visible.length === 0) return;
+    if (list.length === 0) return;
 
     stopAll();
     cancelledRef.current = false;
     setError(null);
-    setPlayingAll(true);
+    setPlayingQueueKey(queueKey);
 
     const runIndex = async (idx: number) => {
-      if (cancelledRef.current || idx >= visible.length) {
+      if (cancelledRef.current || idx >= list.length) {
         if (!cancelledRef.current) {
-          setPlayingAll(false);
+          setPlayingQueueKey(null);
           setActiveId(null);
           setActiveKind(null);
           setLoadingId(null);
@@ -153,7 +224,7 @@ export default function NewsletterPlayer({
         }
         return;
       }
-      const item = visible[idx];
+      const item = list[idx];
       setLoadingId(item.id);
       setLoadingKind("full");
       try {
@@ -178,7 +249,7 @@ export default function NewsletterPlayer({
       } catch (err) {
         if (!cancelledRef.current) {
           setError(err instanceof Error ? err.message : "Falha ao reproduzir fila.");
-          setPlayingAll(false);
+          setPlayingQueueKey(null);
           setLoadingId(null);
           setLoadingKind(null);
         }
@@ -220,36 +291,125 @@ export default function NewsletterPlayer({
     void saveRules(ruleList.filter((r) => r !== target));
   };
 
-  const visibleItems = mode === "compact" ? items.slice(0, 4) : items;
+  const renderNewsletterRow = (item: NewsletterItem, badgeCategory?: NewsletterCategory) => {
+    const isPlayingFull = activeId === item.id && activeKind === "full";
+    const isPlayingSummary = activeId === item.id && activeKind === "summary";
+    const isLoadingFull = loadingId === item.id && loadingKind === "full";
+    const isLoadingSummary = loadingId === item.id && loadingKind === "summary";
+    const summaryText = summaries[item.id];
+    const bodyText = bodies[item.id];
 
-  return (
-    <div className="flex flex-col gap-4">
+    return (
+      <li
+        key={item.id}
+        className={`kpi-tile flex flex-col gap-2.5 p-3.5 ${
+          activeId === item.id ? "border-primary bg-primary-soft/35" : ""
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-mute">
+              {item.unread && <span className="live-dot" title="Não lido" aria-label="Não lido" />}
+              {badgeCategory && (
+                <span className={`chip ${badgeCategory.chip} px-2 py-0 text-[10px]`}>
+                  {badgeCategory.shortLabel}
+                </span>
+              )}
+              <span className="truncate font-medium text-ink">{item.sender}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-[11px] tabular-nums">{item.when}</span>
+            </div>
+            <h3 className="m-0 mt-1 font-display text-sm font-semibold text-ink sm:text-base">
+              {item.subject}
+            </h3>
+            {mode === "full" && item.snippet && (
+              <p className="m-0 mt-1 line-clamp-2 text-xs text-mute">{decodeEntities(item.snippet)}</p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void playOne(item, "full")}
+              disabled={isLoadingFull}
+              className={`btn spring-btn min-h-9 px-3 py-1 text-xs ${
+                isPlayingFull ? "border-primary bg-primary-soft text-primary-ink" : "btn-primary"
+              }`}
+            >
+              {isLoadingFull ? "⏳ Carregando…" : isPlayingFull ? "⏹ Parar" : "🔊 Ouvir completo"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void playOne(item, "summary")}
+              disabled={isLoadingSummary}
+              className={`btn spring-btn min-h-9 px-3 py-1 text-xs ${
+                isPlayingSummary ? "border-primary bg-primary-soft text-primary-ink" : ""
+              }`}
+            >
+              {isLoadingSummary ? "⏳ Resumindo…" : isPlayingSummary ? "⏹ Parar" : "✨ Resumo 30s"}
+            </button>
+            {bodyText && (
+              <button
+                type="button"
+                onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
+                className="btn spring-btn min-h-9 px-2.5 py-1 text-xs"
+              >
+                {expandedId === item.id ? "Ocultar texto" : "Ler texto"}
+              </button>
+            )}
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn spring-btn min-h-9 px-2.5 py-1 text-xs no-underline"
+            >
+              Gmail
+            </a>
+          </div>
+        </div>
+
+        {summaryText && (
+          <div className="rounded-xl border border-line bg-card px-3 py-2.5 text-xs leading-relaxed text-ink">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-primary">
+              [ Resumo rápido IA ]
+            </span>
+            <p className="m-0 mt-1">{summaryText}</p>
+          </div>
+        )}
+
+        {expandedId === item.id && bodyText && (
+          <div className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-xl border border-line bg-card px-3 py-2.5 text-xs leading-relaxed text-mute">
+            {bodyText}
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  // Compact mode (Home)
+  if (mode === "compact") {
+    const compactList = compactItems.map((x) => x.item);
+    return (
       <BentoCard className="flex flex-col gap-4">
         <SectionHeader
-          title={mode === "compact" ? "Newsletters em áudio" : "Resumos e Newsletters (últimos 14 dias)"}
-          subtitle={
-            mode === "compact"
-              ? "Seus resumos diários (IA, Geopolítica e outros) prontos para ouvir."
-              : "Clique em Ouvir completo para escutar o texto integral sob demanda ou gere um Resumo rápido de 30s com IA."
-          }
+          title="Newsletters em áudio"
+          subtitle="Seus resumos diários (IA, Geopolítica e outros) prontos para ouvir."
           action={
             <div className="flex flex-wrap items-center gap-2">
-              {visibleItems.length > 0 && (
+              {compactList.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => void playAllSequential()}
+                  onClick={() => void playQueueSequential("compact", compactList)}
                   className={`btn spring-btn min-h-9 px-3 py-1 text-xs ${
-                    playingAll ? "border-primary bg-primary-soft text-primary-ink" : "btn-primary"
+                    playingQueueKey === "compact" ? "border-primary bg-primary-soft text-primary-ink" : "btn-primary"
                   }`}
                 >
-                  {playingAll ? "⏹ Parar fila" : `▶ Ouvir todos (${visibleItems.length})`}
+                  {playingQueueKey === "compact" ? "⏹ Parar fila" : `▶ Ouvir todos (${compactList.length})`}
                 </button>
               )}
-              {mode === "compact" && (
-                <Link href="/newsletters" className="btn spring-btn min-h-9 px-3 py-1 text-xs no-underline">
-                  Histórico (7d)
-                </Link>
-              )}
+              <Link href="/newsletters" className="btn spring-btn min-h-9 px-3 py-1 text-xs no-underline">
+                Ver separados (14d)
+              </Link>
             </div>
           }
         />
@@ -263,141 +423,178 @@ export default function NewsletterPlayer({
           </div>
         )}
 
-        {visibleItems.length === 0 ? (
+        {compactItems.length === 0 ? (
           <p className="m-0 text-sm text-mute">
-            Nenhuma newsletter encontrada nos últimos e-mails sincronizados para os termos atuais.
+            Nenhuma newsletter encontrada nos últimos 14 dias para os termos atuais.
           </p>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-            {visibleItems.map((item) => {
-              const isPlayingFull = activeId === item.id && activeKind === "full";
-              const isPlayingSummary = activeId === item.id && activeKind === "summary";
-              const isLoadingFull = loadingId === item.id && loadingKind === "full";
-              const isLoadingSummary = loadingId === item.id && loadingKind === "summary";
-              const summaryText = summaries[item.id];
-              const bodyText = bodies[item.id];
-
-              return (
-                <li
-                  key={item.id}
-                  className={`kpi-tile flex flex-col gap-2.5 p-3.5 ${
-                    activeId === item.id ? "border-primary bg-primary-soft/35" : ""
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-mute">
-                        {item.unread && <span className="live-dot" title="Não lido" aria-label="Não lido" />}
-                        <span className="font-medium text-ink">{item.sender}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono text-[11px] tabular-nums">{item.when}</span>
-                      </div>
-                      <h3 className="m-0 mt-1 font-display text-sm font-semibold text-ink sm:text-base">
-                        {item.subject}
-                      </h3>
-                      {mode === "full" && item.snippet && (
-                        <p className="m-0 mt-1 line-clamp-2 text-xs text-mute">{decodeEntities(item.snippet)}</p>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => void playOne(item, "full")}
-                        disabled={isLoadingFull}
-                        className={`btn spring-btn min-h-9 px-3 py-1 text-xs ${
-                          isPlayingFull ? "border-primary bg-primary-soft text-primary-ink" : "btn-primary"
-                        }`}
-                      >
-                        {isLoadingFull ? "⏳ Carregando…" : isPlayingFull ? "⏹ Parar" : "🔊 Ouvir completo"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void playOne(item, "summary")}
-                        disabled={isLoadingSummary}
-                        className={`btn spring-btn min-h-9 px-3 py-1 text-xs ${
-                          isPlayingSummary ? "border-primary bg-primary-soft text-primary-ink" : ""
-                        }`}
-                      >
-                        {isLoadingSummary ? "⏳ Resumindo…" : isPlayingSummary ? "⏹ Parar" : "✨ Resumo 30s"}
-                      </button>
-                      {bodyText && (
-                        <button
-                          type="button"
-                          onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
-                          className="btn spring-btn min-h-9 px-2.5 py-1 text-xs"
-                        >
-                          {expandedId === item.id ? "Ocultar texto" : "Ler texto"}
-                        </button>
-                      )}
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn spring-btn min-h-9 px-2.5 py-1 text-xs no-underline"
-                      >
-                        Gmail
-                      </a>
-                    </div>
-                  </div>
-
-                  {summaryText && (
-                    <div className="rounded-xl border border-line bg-card px-3 py-2.5 text-xs leading-relaxed text-ink">
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-primary">
-                        [ Resumo rápido IA ]
-                      </span>
-                      <p className="m-0 mt-1">{summaryText}</p>
-                    </div>
-                  )}
-
-                  {expandedId === item.id && bodyText && (
-                    <div className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-xl border border-line bg-card px-3 py-2.5 text-xs leading-relaxed text-mute">
-                      {bodyText}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
+            {compactItems.map(({ item, category }) => renderNewsletterRow(item, category))}
           </ul>
         )}
       </BentoCard>
+    );
+  }
 
-      {mode === "full" && (
-        <BentoCard className="flex flex-col gap-3">
-          <SectionHeader
-            title="E-mails monitorados como Newsletter"
-            subtitle="Qualquer e-mail cujo assunto ou remetente contenha um destes termos aparece aqui e na Home."
-          />
-          <div className="flex flex-wrap gap-2">
-            {ruleList.map((rule) => (
-              <span key={rule} className="chip chip-blue inline-flex items-center gap-1.5">
-                <span>{rule}</span>
-                <button
-                  type="button"
-                  disabled={savingRules}
-                  onClick={() => removeRule(rule)}
-                  aria-label={`Remover ${rule}`}
-                  className="cursor-pointer border-0 bg-transparent p-0 text-xs font-bold text-current opacity-70 hover:opacity-100"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-          <form onSubmit={addRule} className="flex flex-wrap gap-2">
-            <input
-              type="text"
-              value={newRule}
-              onChange={(e) => setNewRule(e.target.value)}
-              placeholder="Ex.: resumo diario de noticias de ia, morning brew, newsletter@..."
-              className="min-h-10 min-w-[240px] flex-1 rounded-xl border border-line-strong bg-bg px-3 text-sm text-ink"
-            />
-            <button type="submit" disabled={savingRules || !newRule.trim()} className="btn btn-primary spring-btn min-h-10 text-sm disabled:opacity-60">
-              {savingRules ? "Salvando…" : "+ Adicionar"}
-            </button>
-          </form>
-        </BentoCard>
+  // Full mode (/newsletters) with separated category views & filter tabs
+  const visibleGroups =
+    selectedGroup === "all"
+      ? categorizedGroups
+      : categorizedGroups.filter((g) => g.category.id === selectedGroup);
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Barra de abas por categoria */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card p-3 shadow-[var(--shadow-sm)]">
+        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Categorias de newsletter">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedGroup === "all"}
+            onClick={() => setSelectedGroup("all")}
+            className={`spring-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              selectedGroup === "all"
+                ? "border-primary bg-primary text-white"
+                : "border-line bg-bg text-mute hover:border-line-strong hover:text-ink"
+            }`}
+          >
+            <span>Visão separada</span>
+            <span className="opacity-80 tabular-nums">({items.length})</span>
+          </button>
+
+          {categorizedGroups.map((g) => {
+            const active = selectedGroup === g.category.id;
+            return (
+              <button
+                key={g.category.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelectedGroup(g.category.id)}
+                className={`spring-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? "border-primary bg-primary-soft text-primary-ink"
+                    : "border-line bg-bg text-mute hover:border-line-strong hover:text-ink"
+                }`}
+              >
+                <span>{g.category.label}</span>
+                <span className={`chip ${g.category.chip} min-w-5 justify-center px-1.5 py-0 text-[10px] tabular-nums`}>
+                  {g.items.length}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {items.length > 0 && (
+          <button
+            type="button"
+            onClick={() => void playQueueSequential("all", items)}
+            className={`btn spring-btn min-h-9 px-3 py-1 text-xs ${
+              playingQueueKey === "all" ? "border-primary bg-primary-soft text-primary-ink" : "btn-primary"
+            }`}
+          >
+            {playingQueueKey === "all" ? "⏹ Parar fila geral" : `▶ Ouvir todos (${items.length})`}
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <div role="alert" className="chip-red flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs">
+          <span>{error}</span>
+          <button type="button" onClick={() => setError(null)} className="btn min-h-7 px-2 py-0.5 text-[11px]">
+            Fechar
+          </button>
+        </div>
       )}
+
+      {/* Visão separada por categoria */}
+      {visibleGroups.length === 0 ? (
+        <BentoCard className="p-6">
+          <p className="m-0 text-sm text-mute">
+            Nenhuma newsletter encontrada nos últimos 14 dias para os termos atuais.
+          </p>
+        </BentoCard>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {visibleGroups.map((group) => {
+            const queueKey = `group:${group.category.id}`;
+            const isPlayingThisGroup = playingQueueKey === queueKey;
+
+            return (
+              <BentoCard key={group.category.id} className="kb-card-enter flex flex-col gap-4">
+                <SectionHeader
+                  title={group.category.label}
+                  subtitle={
+                    group.items.length > 0
+                      ? `${group.items.length} ${group.items.length === 1 ? "edição encontrada" : "edições encontradas"} nos últimos 14 dias.`
+                      : "Nenhuma edição encontrada nos últimos 14 dias para esta categoria."
+                  }
+                  action={
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`chip ${group.category.chip} tabular-nums`}>
+                        {group.items.length} {group.items.length === 1 ? "e-mail" : "e-mails"}
+                      </span>
+                      {group.items.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void playQueueSequential(queueKey, group.items)}
+                          className={`btn spring-btn min-h-9 px-3 py-1 text-xs ${
+                            isPlayingThisGroup ? "border-primary bg-primary-soft text-primary-ink" : "btn-primary"
+                          }`}
+                        >
+                          {isPlayingThisGroup ? "⏹ Parar categoria" : `▶ Ouvir ${group.category.shortLabel} (${group.items.length})`}
+                        </button>
+                      )}
+                    </div>
+                  }
+                />
+
+                {group.items.length > 0 && (
+                  <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+                    {group.items.map((item) => renderNewsletterRow(item))}
+                  </ul>
+                )}
+              </BentoCard>
+            );
+          })}
+        </div>
+      )}
+
+      <BentoCard className="flex flex-col gap-3">
+        <SectionHeader
+          title="E-mails monitorados como Newsletter"
+          subtitle="Qualquer e-mail cujo assunto ou remetente contenha um destes termos aparece aqui e na Home."
+        />
+        <div className="flex flex-wrap gap-2">
+          {ruleList.map((rule) => (
+            <span key={rule} className="chip chip-blue inline-flex items-center gap-1.5">
+              <span>{rule}</span>
+              <button
+                type="button"
+                disabled={savingRules}
+                onClick={() => removeRule(rule)}
+                aria-label={`Remover ${rule}`}
+                className="cursor-pointer border-0 bg-transparent p-0 text-xs font-bold text-current opacity-70 hover:opacity-100"
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+        <form onSubmit={addRule} className="flex flex-wrap gap-2">
+          <input
+            type="text"
+            value={newRule}
+            onChange={(e) => setNewRule(e.target.value)}
+            placeholder="Ex.: resumo diario de noticias de ia, morning brew, newsletter@..."
+            className="min-h-10 min-w-[240px] flex-1 rounded-xl border border-line-strong bg-bg px-3 text-sm text-ink"
+          />
+          <button type="submit" disabled={savingRules || !newRule.trim()} className="btn btn-primary spring-btn min-h-10 text-sm disabled:opacity-60">
+            {savingRules ? "Salvando…" : "+ Adicionar"}
+          </button>
+        </form>
+      </BentoCard>
     </div>
   );
 }

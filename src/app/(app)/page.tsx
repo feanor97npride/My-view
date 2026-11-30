@@ -419,7 +419,7 @@ export default async function Home() {
 
       {mail && !(mail instanceof Error) && (
         <div className="spring-card spring-d3">
-          <NewsletterPlayer items={newsletters} mode="compact" />
+          <NewsletterPlayer items={newsletters} rules={newsletterRules} mode="compact" />
         </div>
       )}
     </main>

@@ -453,7 +453,7 @@ const cachedSearchNewsletters = unstable_cache(
   async (userEmail: string, query: string, token: string): Promise<RawNewsletterEmail[]> => {
     void userEmail;
     const list = await gget<{ messages?: { id: string }[] }>(
-      `/messages?q=${encodeURIComponent(query)}&maxResults=15`,
+      `/messages?q=${encodeURIComponent(query)}&maxResults=30`,
       token,
     );
     const ids = list.messages ?? [];
