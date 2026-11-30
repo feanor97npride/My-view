@@ -17,22 +17,32 @@ import {
   resumir,
   senderInfo,
   tituloResumo,
-  type Fila,
   type TriItem,
 } from "@/lib/triage";
 
 export type Waiting = { threadId: string; to: string; toAddress: string; subject: string; dias: number; url: string };
 
+const CUSTOM_TILE_STYLE: Record<string, { background: string; color: string; name: string }> = {
+  "chip-violet": { background: "#C4B5FD", color: "#1E103C", name: "Roxo" },
+  "chip-blue": { background: "#93C5FD", color: "#0B1220", name: "Azul" },
+  "chip-teal": { background: "#5EEAD4", color: "#042F2E", name: "Turquesa" },
+  "chip-green": { background: "#6EE7B7", color: "#052E1F", name: "Verde" },
+  "chip-amber": { background: "#FCD34D", color: "#231A00", name: "Âmbar" },
+  "chip-pink": { background: "#F9A8D4", color: "#3B0A24", name: "Rosa" },
+  "chip-red": { background: "#FCA5A5", color: "#3B0A0A", name: "Coral" },
+  "chip-slate": { background: "#CBD5E1", color: "#0B1220", name: "Cinza" },
+};
+
 const fill = (c: string) => ({ background: `var(--k-${c})`, color: `var(--kt-${c})` });
 const label = (c: string) => CATEGORY_LABEL[c] ?? c;
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
-function Avatar({ name, cat, size = 40 }: { name: string; cat: string; size?: number }) {
+function Avatar({ name, cat, size = 40, customStyle }: { name: string; cat: string; size?: number; customStyle?: { background: string; color: string } }) {
   return (
     <span
       aria-hidden="true"
       className="flex shrink-0 items-center justify-center rounded-full font-display font-bold"
-      style={{ width: size, height: size, fontSize: size / 2.6, ...fill(cat) }}
+      style={{ width: size, height: size, fontSize: size / 2.6, ...(customStyle ?? fill(cat)) }}
     >
       {name.charAt(0).toUpperCase()}
     </span>
@@ -69,7 +79,7 @@ export default function TriageBoard({
   waitingError: string | null;
   dateLine: string;
   awaitingDays: number;
-  initialFila: Fila | null;
+  initialFila: string | null;
   shortcutsEnabled?: boolean;
   initialSnoozed?: Record<string, string>;
   todayKey?: string;
@@ -77,13 +87,24 @@ export default function TriageBoard({
   customCategories?: CustomCategory[];
   initialNextPageToken?: string | null;
 }) {
+  const [customList, setCustomList] = useState<CustomCategory[]>(customCategories);
+  useEffect(() => setCustomList(customCategories), [customCategories]);
+
   const customMap = useMemo(
-    () => new Map(customCategories.map((c) => [c.id, c])),
-    [customCategories],
+    () => new Map(customList.map((c) => [c.id, c])),
+    [customList],
   );
   const queueOf = (c: string) => customMap.get(c)?.queue ?? filaOf(c);
   const catLabel = (c: string) => customMap.get(c)?.label ?? label(c);
   const catChip = (c: string) => customMap.get(c)?.chip ?? CATEGORY_CHIP[c] ?? "chip-slate";
+  const tileFill = (c: string) => {
+    const custom = customMap.get(c);
+    if (custom) {
+      const st = CUSTOM_TILE_STYLE[custom.chip] ?? CUSTOM_TILE_STYLE["chip-violet"];
+      return { background: st.background, color: st.color };
+    }
+    return fill(c);
+  };
   const [items, setItems] = useState<TriItem[]>(initialItems);
   useEffect(() => setItems(initialItems), [initialItems]);
 
@@ -95,7 +116,13 @@ export default function TriageBoard({
   const [snoozed, setSnoozed] = useState<Record<string, string>>(initialSnoozed);
   useEffect(() => setSnoozed(initialSnoozed), [initialSnoozed]);
 
-  const [filtro, setFiltro] = useState<Fila | null>(initialFila);
+  const [filtro, setFiltro] = useState<string | null>(initialFila);
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
+  const [newCatChip, setNewCatChip] = useState("chip-violet");
+  const [newCatMatch, setNewCatMatch] = useState("");
+  const [savingCat, setSavingCat] = useState(false);
+  const [catModalError, setCatModalError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [focusId, setFocusId] = useState<string | null>(null);
   const [help, setHelp] = useState(false);
@@ -136,7 +163,8 @@ export default function TriageBoard({
   const informativos = visible.filter((i) => filaOf(i.category) === "informativo" && i.inInbox !== false);
   const unreadInformativos = informativos.filter((i) => i.unread);
 
-  const count = (f: Fila) => (f === "aguardando" ? (waiting ? waiting.length : null) : (resumo.porCategoria[f] ?? 0));
+  const allQueueIds = useMemo(() => [...FILAS, ...customList.map((c) => c.id)], [customList]);
+  const count = (f: string) => (f === "aguardando" ? (waiting ? waiting.length : null) : (resumo.porCategoria[f] ?? 0));
   const title = tituloResumo(resumo);
   const done = resumo.importantesTotal ? resumo.importantesTriados / resumo.importantesTotal : 1;
   const unreadIn = (c: string) => visible.filter((i) => filaOf(i.category) === c && i.unread && i.inInbox !== false && !i.triado);
@@ -632,9 +660,84 @@ export default function TriageBoard({
       search.current?.focus();
     } else if (k === "?") setHelp((h) => !h);
     else if (k === "r" && focus) window.open(focus.url, "_blank", "noopener,noreferrer");
-    else if (/^[1-7]$/.test(k)) setFiltro((f) => (f === FILAS[Number(k) - 1] ? null : FILAS[Number(k) - 1]));
+    else if (/^[1-9]$/.test(k)) {
+      const target = allQueueIds[Number(k) - 1];
+      if (target) setFiltro((f) => (f === target ? null : target));
+    }
     else return;
     if (k !== "r") e.stopPropagation();
+  };
+
+  const addHighlightCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCatModalError(null);
+    const trimmed = newCatName.trim();
+    if (trimmed.length < 2) {
+      setCatModalError("Digite um nome com pelo menos 2 caracteres.");
+      return;
+    }
+    setSavingCat(true);
+    try {
+      const res = await fetch("/api/emails/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add",
+          label: trimmed,
+          chip: newCatChip,
+          queue: "trabalho",
+          match: newCatMatch.trim() || undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        categories?: CustomCategory[];
+        createdId?: string;
+        warning?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setCatModalError(data.error ?? "Não foi possível salvar a categoria.");
+        return;
+      }
+      if (Array.isArray(data.categories)) setCustomList(data.categories);
+      setNewCatName("");
+      setNewCatMatch("");
+      if (data.warning) {
+        setCatModalError(data.warning);
+      } else {
+        setCatModalOpen(false);
+        showToast(`Categoria "${trimmed}" adicionada ao destaque`, () => {});
+      }
+    } catch {
+      setCatModalError("Falha de conexão ao salvar categoria.");
+    } finally {
+      setSavingCat(false);
+    }
+  };
+
+  const deleteHighlightCategory = async (id: string, name: string) => {
+    setCatModalError(null);
+    setSavingCat(true);
+    try {
+      const res = await fetch("/api/emails/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; categories?: CustomCategory[]; error?: string };
+      if (!res.ok || !data.ok) {
+        setCatModalError(data.error ?? "Não foi possível remover a categoria.");
+        return;
+      }
+      if (Array.isArray(data.categories)) setCustomList(data.categories);
+      if (filtro === id) setFiltro(null);
+      showToast(`Categoria "${name}" removida`, () => {});
+    } catch {
+      setCatModalError("Falha de conexão ao remover categoria.");
+    } finally {
+      setSavingCat(false);
+    }
   };
 
   // Announces which e-mail is in focus for screen readers.
@@ -711,8 +814,8 @@ export default function TriageBoard({
         </div>
       )}
 
-      {/* 2 · Faixa de filas */}
-      <nav aria-label="Filas por categoria" className="flex gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-4 md:overflow-visible xl:grid-cols-7">
+      {/* 2 · Faixa de filas + categorias de destaque personalizadas */}
+      <nav aria-label="Filas por categoria" className="flex gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-4 md:overflow-visible xl:grid-cols-8">
         {FILAS.map((f, n) => {
           const c = count(f);
           const isFocus = !!focus && filaOf(focus.category) === f;
@@ -723,19 +826,58 @@ export default function TriageBoard({
               type="button"
               aria-pressed={active}
               onClick={() => setFiltro(active ? null : f)}
-              className={`flex min-h-[88px] min-w-[112px] flex-col items-start justify-between rounded-[20px] px-4 py-3 text-left md:min-w-0 ${f === "aguardando" ? "border-2 border-dashed border-line-strong" : "border-2 border-transparent"} ${c === 0 ? "opacity-60" : ""}`}
+              className={`spring-btn flex min-h-[88px] min-w-[118px] cursor-pointer flex-col items-start justify-between rounded-[20px] px-4 py-3 text-left md:min-w-0 ${f === "aguardando" ? "border-2 border-dashed border-line-strong" : "border-2 border-transparent"} ${c === 0 ? "opacity-60" : ""}`}
               style={{
                 ...fill(f),
                 ...(isFocus || active ? { borderColor: "var(--ink)", borderStyle: "solid", borderWidth: 3 } : {}),
               }}
             >
               <span className="font-display text-3xl font-bold leading-none tabular-nums">{c ?? "–"}</span>
-              <span className="text-[13px] font-semibold">
+              <span className="w-full truncate text-[13px] font-semibold">
                 {label(f)} <span className="font-medium opacity-70">· {n + 1}</span>
               </span>
             </button>
           );
         })}
+
+        {customList.map((cat, idxCustom) => {
+          const c = count(cat.id);
+          const isFocus = !!focus && focus.category === cat.id;
+          const active = filtro === cat.id;
+          const shortcutNum = FILAS.length + idxCustom + 1;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setFiltro(active ? null : cat.id)}
+              className={`spring-btn flex min-h-[88px] min-w-[126px] cursor-pointer flex-col items-start justify-between rounded-[20px] border-2 border-transparent px-4 py-3 text-left md:min-w-0 ${c === 0 ? "opacity-75" : ""}`}
+              style={{
+                ...tileFill(cat.id),
+                ...(isFocus || active ? { borderColor: "var(--ink)", borderStyle: "solid", borderWidth: 3 } : {}),
+              }}
+            >
+              <span className="font-display text-3xl font-bold leading-none tabular-nums">{c ?? 0}</span>
+              <span className="w-full truncate text-[13px] font-semibold" title={cat.label}>
+                {cat.label}
+                {shortcutNum <= 9 && <span className="font-medium opacity-70"> · {shortcutNum}</span>}
+              </span>
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => {
+            setCatModalError(null);
+            setCatModalOpen(true);
+          }}
+          title="Adicionar ou gerenciar categorias de destaque (ex: Projeto KES)"
+          className="spring-btn flex min-h-[88px] min-w-[118px] cursor-pointer flex-col items-start justify-between rounded-[20px] border-2 border-dashed border-line-strong bg-card/80 px-4 py-3 text-left text-mute transition-colors hover:border-primary hover:bg-primary-soft/50 hover:text-primary-ink md:min-w-0"
+        >
+          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-current text-lg font-bold leading-none">+</span>
+          <span className="text-[13px] font-semibold">Destaque</span>
+        </button>
       </nav>
 
       {/* 3 · Cartão em foco + Financeiro / Trabalho */}
@@ -753,8 +895,10 @@ export default function TriageBoard({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-bold uppercase tracking-[0.08em] text-mute">Em foco</span>
-                    <span className="rounded-full px-3 py-1 text-xs font-bold" style={fill(queueOf(focus.category))}>{label(queueOf(focus.category))}</span>
-                    {queueOf(focus.category) !== focus.category && (
+                    <span className="rounded-full px-3 py-1 text-xs font-bold" style={tileFill(customMap.has(focus.category) ? focus.category : queueOf(focus.category))}>
+                      {customMap.has(focus.category) ? catLabel(focus.category) : label(queueOf(focus.category))}
+                    </span>
+                    {!customMap.has(focus.category) && queueOf(focus.category) !== focus.category && (
                       <span className={`chip ${catChip(focus.category)}`}>{catLabel(focus.category)}</span>
                     )}
                     <select
@@ -766,9 +910,9 @@ export default function TriageBoard({
                       {CATEGORIES.map((c) => (
                         <option key={c} value={c}>{label(c)}</option>
                       ))}
-                      {customCategories.length > 0 && (
-                        <optgroup label="Suas categorias">
-                          {customCategories.map((c) => (
+                      {customList.length > 0 && (
+                        <optgroup label="Categorias de destaque">
+                          {customList.map((c) => (
                             <option key={c.id} value={c.id}>{c.label}</option>
                           ))}
                         </optgroup>
@@ -1182,7 +1326,7 @@ export default function TriageBoard({
               <span className="font-display text-3xl font-bold tabular-nums" style={{ color: "var(--k-acao)" }}>{aSeguir.length}</span>
               <div>
                 <h2 className="font-display text-xl font-bold">A seguir: precisa de você</h2>
-                <p className="m-0 text-sm text-mute">{filtro ? `Fila: ${label(filtro)}` : "Os próximos não lidos por prioridade"}</p>
+                <p className="m-0 text-sm text-mute">{filtro ? `Fila: ${catLabel(filtro)}` : "Os próximos não lidos por prioridade"}</p>
               </div>
             </div>
             <button type="button" onClick={() => go(1)} disabled={queue.length < 2} className="btn min-h-11 disabled:opacity-50">Próximo →</button>
@@ -1191,7 +1335,11 @@ export default function TriageBoard({
           <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
             {aSeguir.map((m) => (
               <li key={m.id} className="flex items-stretch gap-3 rounded-2xl p-3" style={{ background: "var(--surface-3)" }}>
-                <span aria-hidden="true" className="w-1.5 shrink-0 rounded-full" style={{ background: `var(--k-${filaOf(m.category)})` }} />
+                <span
+                  aria-hidden="true"
+                  className="w-1.5 shrink-0 rounded-full"
+                  style={{ background: tileFill(customMap.has(m.category) ? m.category : filaOf(m.category)).background }}
+                />
                 <button type="button" onClick={() => setFocusId(m.id)} className="min-w-0 flex-1 bg-transparent p-0 text-left text-ink">
                   <span className="flex items-baseline justify-between gap-3">
                     <span className="truncate font-semibold">{senderInfo(m.sender).nome}</span>
@@ -1369,7 +1517,7 @@ export default function TriageBoard({
                 <span><Kbd>U</Kbd> desfazer</span>
                 <span><Kbd>J</Kbd> <Kbd>→</Kbd> próximo</span>
                 <span><Kbd>K</Kbd> <Kbd>←</Kbd> anterior</span>
-                <span><Kbd>1</Kbd>–<Kbd>7</Kbd> fila</span>
+                <span><Kbd>1</Kbd>–<Kbd>9</Kbd> fila</span>
                 <span><Kbd>/</Kbd> buscar</span>
                 <span><Kbd>R</Kbd> abrir no Gmail</span>
               </p>
@@ -1379,6 +1527,170 @@ export default function TriageBoard({
           <span>Atalhos de teclado desativados (Configurações).</span>
         )}
       </div>
+
+      {/* Modal: Categorias de destaque */}
+      {catModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cat-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCatModalOpen(false);
+          }}
+        >
+          <div className="kb-card-enter flex max-h-[90vh] w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-[26px] border border-line-strong bg-card p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <span className="kicker">Triagem · E-mails</span>
+                <h2 id="cat-modal-title" className="m-0 font-display text-xl font-bold text-ink">
+                  Categorias de destaque
+                </h2>
+                <p className="m-0 text-xs text-mute">
+                  Crie faixas coloridas no topo da triagem (ex: Projeto KES) para acompanhar projetos ou assuntos críticos.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCatModalOpen(false)}
+                aria-label="Fechar"
+                className="spring-btn flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-bg text-mute hover:text-ink"
+              >
+                ✕
+              </button>
+            </div>
+
+            {catModalError && (
+              <div role="alert" className="chip-red rounded-xl px-3.5 py-2.5 text-xs font-medium">
+                {catModalError}
+              </div>
+            )}
+
+            <form onSubmit={addHighlightCategory} className="flex flex-col gap-4">
+              <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink">
+                Nome da categoria
+                <input
+                  type="text"
+                  required
+                  maxLength={40}
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="Ex: Projeto KES, Diretoria, Cliente X..."
+                  className="min-h-11 rounded-xl border border-line-strong bg-bg px-3.5 text-sm font-normal text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+              </label>
+
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-semibold text-ink">Cor do destaque</span>
+                <div className="grid grid-cols-4 gap-2">
+                  {Object.entries(CUSTOM_TILE_STYLE).map(([chipKey, st]) => {
+                    const selected = newCatChip === chipKey;
+                    return (
+                      <button
+                        key={chipKey}
+                        type="button"
+                        onClick={() => setNewCatChip(chipKey)}
+                        className={`spring-btn flex cursor-pointer items-center justify-center rounded-xl px-2 py-2 text-xs font-bold transition-all ${
+                          selected ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : "opacity-85 hover:opacity-100"
+                        }`}
+                        style={{ background: st.background, color: st.color }}
+                      >
+                        {st.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Preview do card de destaque */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-bg p-3">
+                <span className="text-xs font-medium text-mute">Pré-visualização no topo:</span>
+                <div
+                  className="flex min-h-[64px] min-w-[140px] flex-col items-start justify-between rounded-[16px] px-3.5 py-2.5"
+                  style={{
+                    background: (CUSTOM_TILE_STYLE[newCatChip] ?? CUSTOM_TILE_STYLE["chip-violet"]).background,
+                    color: (CUSTOM_TILE_STYLE[newCatChip] ?? CUSTOM_TILE_STYLE["chip-violet"]).color,
+                  }}
+                >
+                  <span className="font-display text-xl font-bold leading-none tabular-nums">0</span>
+                  <span className="max-w-[140px] truncate text-xs font-semibold">
+                    {newCatName.trim() || "Projeto KES"}
+                  </span>
+                </div>
+              </div>
+
+              <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink">
+                Regra automática por domínio ou remetente <span className="font-normal text-mute">(opcional)</span>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={newCatMatch}
+                  onChange={(e) => setNewCatMatch(e.target.value)}
+                  placeholder="Ex: origemenergia.com ou contato@kes.com.br"
+                  className="min-h-11 rounded-xl border border-line-strong bg-bg px-3.5 text-sm font-normal text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+                <span className="text-[11px] font-normal text-mute">
+                  Você também pode classificar qualquer e-mail manualmente pelo seletor de categoria no cartão em foco.
+                </span>
+              </label>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCatModalOpen(false)}
+                  className="btn spring-btn min-h-10 px-4 text-xs"
+                >
+                  Fechar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCat || newCatName.trim().length < 2}
+                  className="btn btn-primary spring-btn min-h-10 px-5 text-xs disabled:opacity-60"
+                >
+                  {savingCat ? "Salvando…" : "Adicionar destaque"}
+                </button>
+              </div>
+            </form>
+
+            {customList.length > 0 && (
+              <div className="flex flex-col gap-2 border-t border-line pt-4">
+                <span className="text-xs font-semibold text-mute">
+                  Categorias de destaque ativas ({customList.length})
+                </span>
+                <div className="flex flex-col gap-2">
+                  {customList.map((c) => {
+                    const st = CUSTOM_TILE_STYLE[c.chip] ?? CUSTOM_TILE_STYLE["chip-violet"];
+                    return (
+                      <div
+                        key={c.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-line bg-bg px-3 py-2"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className="h-4 w-4 shrink-0 rounded-full border border-black/10"
+                            style={{ background: st.background }}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate text-sm font-semibold text-ink">{c.label}</span>
+                          <span className="text-xs text-mute tabular-nums">({count(c.id) ?? 0})</span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingCat}
+                          onClick={() => void deleteHighlightCategory(c.id, c.label)}
+                          className="btn spring-btn min-h-8 px-2.5 py-1 text-xs text-mute hover:text-ink disabled:opacity-50"
+                        >
+                          Remover
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <ActionToast
         toast={toast ? { ...toast, undoLabel: "Desfazer (U)" } : null}

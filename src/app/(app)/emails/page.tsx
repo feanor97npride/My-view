@@ -8,7 +8,7 @@ import { awaitingReply, syncEmails } from "@/lib/gmail";
 import { tasksByEmail } from "@/lib/links";
 import { getAwaitingDays, getCustomCategories, getKeyboardShortcutsEnabled, getReplyTemplates, getSnoozedEmails } from "@/lib/prefs";
 import { dayKey } from "@/lib/task-dates";
-import { FILAS, type Fila, type TriItem } from "@/lib/triage";
+import { FILAS, type TriItem } from "@/lib/triage";
 
 export const metadata = { title: "E-mails" };
 
@@ -26,7 +26,6 @@ export default async function Emails({ searchParams }: { searchParams: Promise<P
   }
 
   const account = session.user?.email ?? "";
-  const initialFila = (FILAS as readonly string[]).includes(params.categoria ?? "") ? (params.categoria as Fila) : null;
   const [awaitingDays, shortcutsEnabled, snoozed, templates, customCategories] = await Promise.all([
     getAwaitingDays().catch(() => 2),
     getKeyboardShortcutsEnabled().catch(() => true),
@@ -34,6 +33,11 @@ export default async function Emails({ searchParams }: { searchParams: Promise<P
     getReplyTemplates().catch(() => []),
     getCustomCategories().catch(() => []),
   ]);
+  const rawCat = params.categoria ?? "";
+  const initialFila =
+    (FILAS as readonly string[]).includes(rawCat) || customCategories.some((c) => c.id === rawCat)
+      ? rawCat
+      : null;
 
   // shortcut: a Gmail failure shows a banner instead of an error page
   const [mail, tz] = await Promise.all([

@@ -85,15 +85,18 @@ const rankOf = (i: TriItem, now: Date) => {
     const d = financeDueDays(extractFinance(`${i.subject} ${i.snippet}`).vencimento, now);
     if (d !== null && d <= 3 && d >= -7) return -1;
   }
-  return RANK[filaOf(i.category)] ?? 9;
+  const f = filaOf(i.category);
+  if (f in RANK) return RANK[f];
+  // Custom highlight categories (e.g. "projeto-kes") get the same priority band as Trabalho.
+  return f !== "informativo" && f !== "aguardando" ? 3 : 9;
 };
 
 const byAge = (a: TriItem, b: TriItem) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt); // oldest waits longest
 const isPending = (i: TriItem) => i.unread && i.inInbox !== false && !i.triado;
 
 // Order of the card in focus. With a queue filter: that category still in inbox, unread first. Without: unread in inbox only,
-// urgent financeiro & important categories first, then Trabalho and Pessoal. Informativo never enters the default queue.
-export function buildQueue(items: TriItem[], filtro: Fila | null, now = new Date()): TriItem[] {
+// urgent financeiro & important categories first, then Trabalho, custom highlight categories and Pessoal. Informativo never enters the default queue.
+export function buildQueue(items: TriItem[], filtro: string | null, now = new Date()): TriItem[] {
   if (filtro && filtro !== "aguardando") {
     return items
       .filter((i) => filaOf(i.category) === filtro && i.inInbox !== false && !i.triado)
@@ -101,7 +104,10 @@ export function buildQueue(items: TriItem[], filtro: Fila | null, now = new Date
   }
   if (filtro === "aguardando") return [];
   return items
-    .filter((i) => isPending(i) && filaOf(i.category) in RANK)
+    .filter((i) => {
+      const f = filaOf(i.category);
+      return isPending(i) && f !== "informativo" && f !== "aguardando";
+    })
     .sort((a, b) => rankOf(a, now) - rankOf(b, now) || byAge(a, b));
 }
 
