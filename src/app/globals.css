@@ -505,11 +505,88 @@ body {
   animation: kbHighlightPulse 1.4s cubic-bezier(0.22, 1, 0.36, 1) 1;
 }
 
+/* Landing page editorial styles (MVA Solutions · MY-VIEW) */
+.lp-btn-sheen {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.lp-btn-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.36) 50%, transparent 70%);
+  transform: translateX(-125%);
+  transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@media (hover: hover) {
+  .lp-btn-sheen:hover::after {
+    transform: translateX(125%);
+  }
+}
+
+@keyframes lpFloatChip {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+.lp-float-chip {
+  animation: lpFloatChip 7s ease-in-out infinite;
+}
+
+@keyframes lpWordRise {
+  from {
+    opacity: 0;
+    transform: translateY(105%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lp-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding: 0.04em 0.03em 0.14em;
+  margin: -0.04em -0.03em -0.14em;
+}
+.lp-word > span {
+  display: inline-block;
+  animation: lpWordRise 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes lpMarquee {
+  to { transform: translateX(-50%); }
+}
+
+.lp-marquee-mask {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+.lp-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: lpMarquee 38s linear infinite;
+}
+.lp-marquee-track.lp-reverse {
+  animation-direction: reverse;
+  animation-duration: 44s;
+}
+@media (hover: hover) {
+  .lp-marquee-mask:hover .lp-marquee-track {
+    animation-play-state: paused;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .page-enter, .spring-card, .toast-enter, .toast-bar, .pulse-line, .mva-float, .live-dot::after, .mva-shimmer, .kb-card-enter, .kb-panel-open, .kb-highlight-pulse {
+  .page-enter, .spring-card, .toast-enter, .toast-bar, .pulse-line, .mva-float, .live-dot::after, .mva-shimmer, .kb-card-enter, .kb-panel-open, .kb-highlight-pulse, .lp-float-chip, .lp-word > span, .lp-marquee-track {
     animation: none !important;
     stroke-dashoffset: 0 !important;
   }
   .mva-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
-  .spring-btn, .bento-card, .kpi-tile, .mva-spotlight::after { transition: none !important; transform: none !important; }
+  .spring-btn, .bento-card, .kpi-tile, .mva-spotlight::after, .lp-btn-sheen::after { transition: none !important; transform: none !important; }
 }
