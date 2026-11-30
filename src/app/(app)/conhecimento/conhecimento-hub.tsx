@@ -162,33 +162,33 @@ export default function ConhecimentoHub({
 
           {/* 4 KPI Tiles animados */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="kpi-tile flex flex-col gap-1">
+            <div className="kpi-tile flex flex-col gap-1.5 rounded-2xl p-4">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-mute">Projetos</span>
-              <span className="font-display text-3xl font-bold tabular-nums text-ink">
+              <span className="font-display text-3xl font-bold leading-none tabular-nums text-ink">
                 <AnimatedNumber value={summaries.length} />
               </span>
               <span className="text-xs text-mute">mapeados na base</span>
             </div>
 
-            <div className="kpi-tile flex flex-col gap-1">
+            <div className="kpi-tile flex flex-col gap-1.5 rounded-2xl p-4">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-mute">Registros</span>
-              <span className="font-display text-3xl font-bold tabular-nums text-primary-ink">
+              <span className="font-display text-3xl font-bold leading-none tabular-nums text-primary-ink">
                 <AnimatedNumber value={totalRegistros} />
               </span>
               <span className="text-xs text-mute">aprendizados ativos</span>
             </div>
 
-            <div className="kpi-tile flex flex-col gap-1">
+            <div className="kpi-tile flex flex-col gap-1.5 rounded-2xl p-4">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-mute">Impacto alto</span>
-              <span className="font-display text-3xl font-bold tabular-nums" style={{ color: "var(--red-fg)" }}>
+              <span className="font-display text-3xl font-bold leading-none tabular-nums" style={{ color: "var(--red-fg)" }}>
                 <AnimatedNumber value={totalAlto} />
               </span>
               <span className="text-xs text-mute">pontos críticos</span>
             </div>
 
-            <div className="kpi-tile flex flex-col gap-1">
+            <div className="kpi-tile flex flex-col gap-1.5 rounded-2xl p-4">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-mute">Consolidações</span>
-              <span className="font-display text-3xl font-bold tabular-nums text-ink">
+              <span className="font-display text-3xl font-bold leading-none tabular-nums text-ink">
                 <AnimatedNumber value={totalSemanas} />
               </span>
               <span className="text-xs text-mute">semanas registradas</span>

@@ -389,33 +389,33 @@ export default function AprendizadosView({
   return (
     <div className="flex flex-col gap-6">
       {/* 4 KPI Tiles interativos */}
-      <section aria-label="Indicadores" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-label="Indicadores" className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <button
           type="button"
           onClick={() => setImpacto("")}
-          className={`kpi-tile spring-btn cursor-pointer text-left transition-all ${
+          className={`kpi-tile spring-btn flex cursor-pointer flex-col gap-1.5 rounded-2xl !bg-card p-4 text-left shadow-[var(--shadow-sm)] transition-all md:p-5 ${
             !impacto ? "border-primary/50 ring-1 ring-primary/20" : ""
           }`}
         >
           <span className="text-[11px] font-semibold uppercase tracking-wider text-mute">Total de registros</span>
-          <span className="mt-1 block font-display text-3xl font-bold tabular-nums text-ink">
+          <span className="font-display text-3xl font-bold leading-none tabular-nums text-ink">
             <AnimatedNumber value={entradas.length} />
           </span>
-          <span className="mt-0.5 block text-xs text-mute">Clique para ver todos</span>
+          <span className="text-xs text-mute">Clique para ver todos</span>
         </button>
 
         <button
           type="button"
           onClick={() => setImpacto((prev) => (prev === "alto" ? "" : "alto"))}
-          className={`kpi-tile spring-btn cursor-pointer text-left transition-all ${
+          className={`kpi-tile spring-btn flex cursor-pointer flex-col gap-1.5 rounded-2xl !bg-card p-4 text-left shadow-[var(--shadow-sm)] transition-all md:p-5 ${
             impacto === "alto" ? "border-red-500/60 ring-2 ring-red-500/20" : ""
           }`}
         >
           <span className="text-[11px] font-semibold uppercase tracking-wider text-mute">Impacto alto</span>
-          <span className="mt-1 block font-display text-3xl font-bold tabular-nums" style={{ color: "var(--red-fg)" }}>
+          <span className="font-display text-3xl font-bold leading-none tabular-nums" style={{ color: "var(--red-fg)" }}>
             <AnimatedNumber value={impactoCounts.alto} />
           </span>
-          <span className="mt-0.5 block text-xs text-mute">
+          <span className="text-xs text-mute">
             {impacto === "alto" ? "Filtro ativo ✓" : "Clique para filtrar"}
           </span>
         </button>
@@ -423,25 +423,25 @@ export default function AprendizadosView({
         <button
           type="button"
           onClick={() => setImpacto((prev) => (prev === "medio" ? "" : "medio"))}
-          className={`kpi-tile spring-btn cursor-pointer text-left transition-all ${
+          className={`kpi-tile spring-btn flex cursor-pointer flex-col gap-1.5 rounded-2xl !bg-card p-4 text-left shadow-[var(--shadow-sm)] transition-all md:p-5 ${
             impacto === "medio" ? "border-amber-500/60 ring-2 ring-amber-500/20" : ""
           }`}
         >
           <span className="text-[11px] font-semibold uppercase tracking-wider text-mute">Impacto médio</span>
-          <span className="mt-1 block font-display text-3xl font-bold tabular-nums" style={{ color: "var(--amber-fg)" }}>
+          <span className="font-display text-3xl font-bold leading-none tabular-nums" style={{ color: "var(--amber-fg)" }}>
             <AnimatedNumber value={impactoCounts.medio} />
           </span>
-          <span className="mt-0.5 block text-xs text-mute">
+          <span className="text-xs text-mute">
             {impacto === "medio" ? "Filtro ativo ✓" : "Clique para filtrar"}
           </span>
         </button>
 
-        <div className="kpi-tile flex flex-col justify-between">
+        <div className="kpi-tile flex flex-col gap-1.5 rounded-2xl !bg-card p-4 shadow-[var(--shadow-sm)] md:p-5">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-mute">Semanas consolidadas</span>
-          <span className="mt-1 block font-display text-3xl font-bold tabular-nums text-primary-ink">
+          <span className="font-display text-3xl font-bold leading-none tabular-nums text-primary-ink">
             <AnimatedNumber value={semanas.length} />
           </span>
-          <span className="mt-0.5 block text-xs text-mute">
+          <span className="text-xs text-mute">
             {impactoCounts.baixo} {impactoCounts.baixo === 1 ? "registro" : "registros"} de impacto baixo
           </span>
         </div>
