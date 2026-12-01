@@ -219,6 +219,16 @@ export default function WeekBoard({
 
   return (
     <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent("myview:open-new-event"))}
+          className="btn btn-primary spring-btn min-h-10 px-4 text-xs"
+        >
+          + Novo evento na agenda
+        </button>
+      </div>
+
       {error && (
         <p role="alert" className="chip chip-red m-0 w-fit whitespace-normal rounded-xl px-3.5 py-2.5 text-sm">
           {error}
@@ -244,13 +254,24 @@ export default function WeekBoard({
                 p.isToday ? "!border-2 !border-primary shadow-[0_10px_28px_rgb(67_56_202_/_0.08)]" : ""
               }`}
             >
-              {/* Topo: Dia + Anel radial */}
+              {/* Topo: Dia + Botão rápido + Anel radial */}
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className={`text-[11px] font-bold uppercase tracking-wider ${p.isToday ? "text-primary" : "text-mute"}`}>
                     {p.isToday ? `Hoje · ${p.weekdayName}` : p.weekdayName}
                   </div>
-                  <div className="font-display text-3xl font-bold leading-none tabular-nums text-ink">{p.dayNum}</div>
+                  <div className="flex items-center gap-2">
+                    <div className="font-display text-3xl font-bold leading-none tabular-nums text-ink">{p.dayNum}</div>
+                    <button
+                      type="button"
+                      onClick={() => window.dispatchEvent(new CustomEvent("myview:open-new-event", { detail: { date: p.key } }))}
+                      title={`Adicionar evento em ${p.longLabel}`}
+                      aria-label={`Adicionar evento em ${p.longLabel}`}
+                      className="spring-btn flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-line bg-bg text-sm font-bold text-mute hover:border-primary hover:bg-primary-soft hover:text-primary-ink"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
                 <div
                   className="relative flex h-11 w-11 shrink-0 items-center justify-center text-[11px] font-bold tabular-nums"

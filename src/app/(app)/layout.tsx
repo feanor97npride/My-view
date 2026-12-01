@@ -12,6 +12,7 @@ import CommandPalette, { CommandTrigger } from "@/components/command-palette";
 import MeetingBanner from "@/components/meeting-banner";
 import { MvaBrand } from "@/components/mva-brand";
 import NavLinks from "@/components/nav-links";
+import NewCalendarEventModal from "@/components/new-calendar-event-modal";
 import QuickDictate from "@/components/quick-dictate";
 import RouteAccessGuard from "@/components/route-access-guard";
 import ShortcutsModal from "@/components/shortcuts-modal";
@@ -181,6 +182,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <QuickDictate />
       <AudioMiniPlayer />
       <ShortcutsModal />
+      <NewCalendarEventModal />
     </div>
   );
 }

@@ -225,18 +225,37 @@ export async function upcomingTimed(token: string, selected: string[] | null) {
 
 export async function createCalendarEvent(
   token: string,
-  input: { title: string; description: string; startIso: string; endIso: string; calendarId?: string },
+  input: {
+    title: string;
+    description?: string;
+    startIso?: string;
+    endIso?: string;
+    allDay?: boolean;
+    startDate?: string; // YYYY-MM-DD
+    endDate?: string;   // exclusive YYYY-MM-DD
+    location?: string;
+    attendees?: string[];
+    calendarId?: string;
+  },
 ): Promise<{ id: string; link: string | null }> {
   const cal = encodeURIComponent(input.calendarId ?? "primary");
+  const payload: Record<string, unknown> = {
+    summary: input.title,
+    description: input.description ?? "",
+    start: input.allDay ? { date: input.startDate } : { dateTime: input.startIso },
+    end: input.allDay ? { date: input.endDate } : { dateTime: input.endIso },
+  };
+  if (input.location?.trim()) {
+    payload.location = input.location.trim();
+  }
+  if (input.attendees && input.attendees.length > 0) {
+    payload.attendees = input.attendees.map((email) => ({ email }));
+  }
+
   const res = await fetch(`${API}/calendars/${cal}/events`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      summary: input.title,
-      description: input.description,
-      start: { dateTime: input.startIso },
-      end: { dateTime: input.endIso },
-    }),
+    body: JSON.stringify(payload),
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`Google Calendar ${res.status}: ${(await res.text()).slice(0, 300)}`);

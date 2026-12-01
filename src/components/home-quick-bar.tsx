@@ -49,6 +49,15 @@ export default function HomeQuickBar() {
     <div className="flex flex-wrap items-center gap-1.5">
       <button
         type="button"
+        onClick={() => window.dispatchEvent(new CustomEvent("myview:open-new-event"))}
+        title="Registrar novo evento na Google Agenda"
+        className="btn btn-primary spring-btn min-h-9 px-3 py-1 text-xs"
+      >
+        + Evento
+      </button>
+
+      <button
+        type="button"
         onClick={() => window.dispatchEvent(new CustomEvent("myview:open-new-task"))}
         title="Criar nova tarefa rápida no ClickUp (atalho N)"
         className="btn spring-btn min-h-9 px-3 py-1 text-xs"

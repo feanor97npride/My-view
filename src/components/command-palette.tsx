@@ -93,6 +93,16 @@ export default function CommandPalette({
         },
       },
       {
+        id: "new-event",
+        label: "📅 + Novo evento na Google Agenda",
+        group: "Produtividade",
+        keywords: "criar agendar evento reuniao calendario google agenda",
+        run: () => {
+          setOpen(false);
+          window.dispatchEvent(new CustomEvent("myview:open-new-event", { detail: { title: query.trim() } }));
+        },
+      },
+      {
         id: "new-task",
         label: "+ Nova tarefa rápida (ClickUp)",
         group: "Produtividade",

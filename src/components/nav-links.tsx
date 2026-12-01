@@ -388,16 +388,26 @@ export default function NavLinks({
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent("myview:open-new-event"));
+                  }}
+                  className="btn btn-primary spring-btn min-h-10 px-2 py-1.5 text-xs"
+                >
+                  📅 + Evento
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     setMobileMenuOpen(false);
                     window.dispatchEvent(new CustomEvent("myview:open-new-task"));
                   }}
-                  className="btn btn-primary spring-btn min-h-10 px-2 py-1.5 text-xs"
+                  className="btn spring-btn min-h-10 px-2 py-1.5 text-xs"
                 >
-                  + Tarefa
+                  ✓ + Tarefa
                 </button>
                 <button
                   type="button"
