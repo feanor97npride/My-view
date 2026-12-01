@@ -116,7 +116,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const access = await getCurrentUserAccess();
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
+    <div className="flex min-h-screen flex-col overflow-x-clip md:flex-row">
       <a
         href="#conteudo"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-20 focus:rounded-xl focus:bg-card focus:px-4 focus:py-2 focus:font-semibold"
@@ -139,9 +139,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <SidebarWithData userName={name} allowedModules={access.allowedModules} isAdmin={access.isAdmin} />
       </Suspense>
 
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line bg-card/90 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 backdrop-blur-md md:hidden">
-        <Brand />
-        <div className="flex items-center gap-1.5">
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line bg-card/92 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 backdrop-blur-md md:hidden">
+        <div className="min-w-0 shrink-0">
+          <Brand />
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
           <VoiceModeTrigger compact />
           <AssistantTrigger compact />
           <CommandTrigger compact />
@@ -150,7 +152,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </header>
 
-      <div className="min-w-0 flex-1 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0">
+      <div className="min-w-0 flex-1 pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-0">
         <Suspense fallback={null}>
           <LiveMeetingBanner />
         </Suspense>

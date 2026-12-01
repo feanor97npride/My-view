@@ -377,14 +377,47 @@ export default function NavLinks({
           >
             <div className="kb-card-enter flex max-h-[82vh] w-full flex-col gap-4 overflow-y-auto rounded-t-[26px] border-t border-line-strong bg-card p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl">
               <div className="flex items-center justify-between">
-                <span className="kicker">Todos os módulos</span>
+                <span className="kicker">Navegação & Ações</span>
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Fechar menu"
-                  className="spring-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-line bg-bg text-mute"
+                  className="spring-btn flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-line bg-bg text-mute"
                 >
                   ✕
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent("myview:open-new-task"));
+                  }}
+                  className="btn btn-primary spring-btn min-h-10 px-2 py-1.5 text-xs"
+                >
+                  + Tarefa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent("myview:open-quick-dictate"));
+                  }}
+                  className="btn spring-btn min-h-10 px-2 py-1.5 text-xs"
+                >
+                  🎤 Ditar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent("myview:open-command-palette"));
+                  }}
+                  className="btn spring-btn min-h-10 px-2 py-1.5 text-xs"
+                >
+                  🔍 Buscar
                 </button>
               </div>
 

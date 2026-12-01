@@ -668,7 +668,7 @@ export default function NewsletterPlayer({
             value={newRule}
             onChange={(e) => setNewRule(e.target.value)}
             placeholder="Ex.: resumo diario de noticias de ia, morning brew, newsletter@..."
-            className="min-h-10 min-w-[240px] flex-1 rounded-xl border border-line-strong bg-bg px-3 text-sm text-ink"
+            className="min-h-10 w-full min-w-0 flex-1 rounded-xl border border-line-strong bg-bg px-3 text-sm text-ink sm:w-auto sm:min-w-[240px]"
           />
           <button type="submit" disabled={savingRules || !newRule.trim()} className="btn btn-primary spring-btn min-h-10 text-sm disabled:opacity-60">
             {savingRules ? "Salvando…" : "+ Adicionar"}

@@ -485,7 +485,7 @@ export default async function Configuracoes({
           ))}
         </ul>
         <form action={addAutoReadRule} className="flex flex-wrap items-end gap-3">
-          <label className="flex min-w-[220px] flex-1 flex-col gap-1 text-sm text-mute">
+          <label className="flex w-full min-w-0 flex-1 flex-col gap-1 text-sm text-mute sm:w-auto sm:min-w-[220px]">
             Remetente, domínio ou palavra no assunto
             <input
               name="pattern"
@@ -527,7 +527,7 @@ export default async function Configuracoes({
           ))}
         </ul>
         <form action={addCustomCategory} className="flex flex-wrap items-end gap-3">
-          <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-sm text-mute">
+          <label className="flex w-full min-w-0 flex-1 flex-col gap-1 text-sm text-mute sm:w-auto sm:min-w-[200px]">
             Nome da categoria
             <input
               name="label"
@@ -591,7 +591,7 @@ export default async function Configuracoes({
         </ul>
 
         <form action={addRule} className="flex flex-wrap items-end gap-3">
-          <label className="flex min-w-[220px] flex-1 flex-col gap-1 text-sm text-mute">
+          <label className="flex w-full min-w-0 flex-1 flex-col gap-1 text-sm text-mute sm:w-auto sm:min-w-[220px]">
             Domínio ou e-mail
             <input
               name="match"
@@ -682,7 +682,7 @@ export default async function Configuracoes({
             title="Token do ClickUp (desta conta)"
             subtitle="Permite usar um workspace ClickUp separado para esta conta Google. Deixe em branco para desativar."
           />
-          <label className="flex min-w-[240px] flex-1 flex-col gap-1 text-sm text-mute">
+          <label className="flex w-full min-w-0 flex-1 flex-col gap-1 text-sm text-mute sm:w-auto sm:min-w-[240px]">
             Token pessoal (pk_...)
             <input
               type="password"
@@ -702,7 +702,7 @@ export default async function Configuracoes({
             title="Token do GitHub (desta conta)"
             subtitle="Permite acompanhar seus repositórios, commits e Actions em tempo real na aba GitHub Live."
           />
-          <label className="flex min-w-[240px] flex-1 flex-col gap-1 text-sm text-mute">
+          <label className="flex w-full min-w-0 flex-1 flex-col gap-1 text-sm text-mute sm:w-auto sm:min-w-[240px]">
             Personal Access Token (ghp_... / github_pat_...)
             <input
               type="password"
@@ -722,7 +722,7 @@ export default async function Configuracoes({
             title="Voz neural — Google Cloud TTS (opcional)"
             subtitle="Ativa voz neural pt-BR no Assistente e em Ouvir meu dia (1M caracteres/mês grátis). Deixe vazio para usar a voz do navegador."
           />
-          <label className="flex min-w-[240px] flex-1 flex-col gap-1 text-sm text-mute">
+          <label className="flex w-full min-w-0 flex-1 flex-col gap-1 text-sm text-mute sm:w-auto sm:min-w-[240px]">
             API Key do Google Cloud Text-to-Speech
             <input
               type="password"

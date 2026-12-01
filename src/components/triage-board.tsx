@@ -989,7 +989,7 @@ export default function TriageBoard({
                     <div className="truncate text-sm text-mute">{senderInfo(focus.sender).dominio || senderInfo(focus.sender).email}</div>
                   </div>
                 </div>
-                <h2 className="font-display text-2xl font-bold leading-tight md:text-[30px]">{focus.subject}</h2>
+                <h2 className="break-words font-display text-xl font-bold leading-tight sm:text-2xl md:text-[30px]">{focus.subject}</h2>
                 <div className="rounded-2xl p-4 text-[15px] text-ink" style={{ background: "var(--surface-3)" }}>
                   {focus.category === "financeiro" && (() => {
                     const fin = extractFinance(`${focus.subject} ${decodeEntities(focus.snippet)}`);
@@ -1192,7 +1192,7 @@ export default function TriageBoard({
                       />
                     </label>
                     <div className="flex flex-wrap items-end gap-3">
-                      <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-xs text-mute">
+                      <label className="flex w-full min-w-0 flex-1 flex-col gap-1 text-xs text-mute sm:w-auto sm:min-w-[200px]">
                         Início
                         <input
                           type="datetime-local"

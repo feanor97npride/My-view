@@ -24,7 +24,7 @@ export default function AudioMiniPlayer() {
   return (
     <aside
       aria-label="Player de áudio"
-      className="theme-ink toast-enter fixed right-4 bottom-20 z-40 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2.5 rounded-2xl border border-line-strong p-3.5 shadow-[0_16px_40px_rgba(0,0,0,0.4)] md:bottom-5"
+      className="theme-ink toast-enter fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 flex flex-col gap-2.5 rounded-2xl border border-line-strong p-3.5 shadow-[0_16px_40px_rgba(0,0,0,0.4)] md:inset-x-auto md:right-5 md:bottom-5 md:w-[360px]"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">

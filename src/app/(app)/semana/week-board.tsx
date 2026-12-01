@@ -240,7 +240,7 @@ export default function WeekBoard({
             <BentoCard
               as="article"
               key={p.key}
-              className={`flex min-h-[420px] flex-col gap-3 !p-4 ${
+              className={`flex min-h-0 flex-col gap-3 !p-4 lg:min-h-[420px] ${
                 p.isToday ? "!border-2 !border-primary shadow-[0_10px_28px_rgb(67_56_202_/_0.08)]" : ""
               }`}
             >

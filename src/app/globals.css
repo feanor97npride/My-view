@@ -587,6 +587,18 @@ body {
   display: none !important;
 }
 
+/* Mobile ergonomics: prevent 300ms tap delay and iOS Safari input auto-zoom */
+button, a, select, input, textarea {
+  touch-action: manipulation;
+}
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .page-enter, .spring-card, .toast-enter, .toast-bar, .pulse-line, .mva-float, .live-dot::after, .mva-shimmer, .kb-card-enter, .kb-panel-open, .kb-highlight-pulse, .lp-float-chip, .lp-word > span, .lp-marquee-track {
     animation: none !important;
