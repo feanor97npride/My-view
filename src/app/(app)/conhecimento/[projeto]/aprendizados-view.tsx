@@ -222,6 +222,53 @@ export default function AprendizadosView({
     }
   };
 
+  const buildReportMarkdown = () => {
+    const lines: string[] = [
+      "# Síntese de Aprendizados",
+      "",
+      `Registros incluídos: ${filtradas.length} de ${entradas.length}`,
+      "",
+    ];
+    if (top3.length > 0) {
+      lines.push("## Top 3 lições prioritárias", "");
+      top3.slice(0, 3).forEach((item, idx) => {
+        lines.push(`${idx + 1}. ${item.licao}`);
+      });
+      lines.push("");
+    }
+    lines.push("## Registros", "");
+    for (const e of filtradasOrdenadas) {
+      lines.push(`### ${e.titulo}`);
+      lines.push(`- **Tipo:** ${TIPOS[e.tipo]} | **Impacto:** ${IMPACTOS[e.impacto]} | **Tema:** ${e.tema} | **Fase:** ${e.fase} | **Data:** ${formatBrDate(e.data)}`);
+      lines.push(`- **Aprendizado:** ${e.aprendizado}`);
+      lines.push(`- **Como contornar:** ${e.contorno}`);
+      lines.push("");
+    }
+    return lines.join("\n");
+  };
+
+  const copyReport = async () => {
+    try {
+      await navigator.clipboard.writeText(buildReportMarkdown());
+      setCopiedId("__report__");
+      window.setTimeout(() => setCopiedId((curr) => (curr === "__report__" ? null : curr)), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const downloadReport = () => {
+    const blob = new Blob([buildReportMarkdown()], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sintese-aprendizados-${new Date().toISOString().slice(0, 10)}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const renderEntryCard = (e: Entrada, idx: number) => {
     const isOpen = Boolean(expandedIds[e.id]);
     const isHighlighted = highlightedId === e.id;
@@ -547,13 +594,29 @@ export default function AprendizadosView({
             </div>
 
             {filtradas.length > 0 && (
-              <button
-                type="button"
-                onClick={toggleExpandAll}
-                className="btn spring-btn min-h-8 px-3 py-1 text-xs"
-              >
-                {allVisibleExpanded ? "Recolher todos" : "Expandir todos"}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void copyReport()}
+                  className="btn spring-btn min-h-8 px-3 py-1 text-xs"
+                >
+                  {copiedId === "__report__" ? "✓ Síntese copiada" : "Copiar síntese"}
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadReport}
+                  className="btn spring-btn min-h-8 px-3 py-1 text-xs"
+                >
+                  Baixar .md
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleExpandAll}
+                  className="btn spring-btn min-h-8 px-3 py-1 text-xs"
+                >
+                  {allVisibleExpanded ? "Recolher todos" : "Expandir todos"}
+                </button>
+              </>
             )}
 
             {hasFilter && (

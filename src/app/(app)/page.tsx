@@ -5,6 +5,7 @@ import DailyBriefing from "@/components/daily-briefing";
 import DayPlan from "@/components/day-plan";
 import DayRing from "@/components/day-ring";
 import HomeActionEmails from "@/components/home-action-emails";
+import HomeQuickBar from "@/components/home-quick-bar";
 import LiveMeeting from "@/components/live-meeting";
 import NewsletterPlayer from "@/components/newsletter-player";
 import ProactivePlan from "@/components/proactive-plan";
@@ -30,6 +31,7 @@ import {
   getAutomationState,
   getAwaitingDays,
   getCachedDailyBriefing,
+  getCustomCategories,
   getMeetingWindow,
   getNewsletterRules,
   getPlanPrefs,
@@ -50,7 +52,7 @@ export default async function Home() {
   const email = session?.user?.email;
 
   // Rodada 1: preferências, tarefas e e-mails em paralelo (sem waterfall sequencial)
-  const [selected, windowMin, planPrefs, awaitingDays, quickNotes, automationPrefs, automationState, autoReadRules, newsletterRules, tasks, mail] = await Promise.all([
+  const [selected, windowMin, planPrefs, awaitingDays, quickNotes, automationPrefs, automationState, autoReadRules, newsletterRules, customCategories, tasks, mail] = await Promise.all([
     getSelectedCalendars().catch(() => null),
     getMeetingWindow().catch(() => 30),
     getPlanPrefs().catch(() => DEFAULT_PLAN),
@@ -60,6 +62,7 @@ export default async function Home() {
     getAutomationState().catch((): AutomationState => ({})),
     getAutoReadEmailRules().catch(() => []),
     getNewsletterRules().catch(() => []),
+    getCustomCategories().catch(() => []),
     openTasks().catch((e: Error) => e),
     token ? syncEmails(token).catch((e: Error) => e) : Promise.resolve(null),
   ]);
@@ -255,13 +258,16 @@ export default async function Home() {
               </h1>
               {summary && <p className="mt-1 mb-0 text-sm text-mute">{summary}</p>}
             </div>
-            <SpeakDayButton script={voiceScript} />
+            <div className="flex flex-wrap items-center gap-2">
+              <HomeQuickBar />
+              <SpeakDayButton script={voiceScript} />
+            </div>
           </div>
 
           <div className="flex flex-col gap-1 empty:hidden">
             <LiveMeeting events={timed} serverNow={now.toISOString()} windowMin={windowMin} />
             {alerts.length > 0 && (
-              <div className="flex flex-wrap gap-2">
+              <div className="zen-hide flex flex-wrap gap-2">
                 {alerts.map((a) => (
                   <Link key={a.id} href={a.href} className={`chip chip-${a.tone} max-w-full whitespace-normal text-left leading-snug no-underline hover:brightness-95`}>
                     {a.label}: {a.text}
@@ -269,17 +275,19 @@ export default async function Home() {
                 ))}
               </div>
             )}
-            <DailyBriefing
-              account={account}
-              todayKey={todayKey}
-              initialText={cachedBriefing}
-              autoGenerate={automationPrefs.autoBriefing}
-              payload={{
-                events: (today?.events ?? []).filter((e) => !e.allDay && e.end > now).map((e) => ({ time: fmt(e.start), title: e.title })),
-                tasks: urgent.map((t) => ({ bucket: t.bucket === "overdue" ? "Atrasada" : "Hoje", title: t.title })),
-                emails: actions.map((m) => ({ sender: m.sender, subject: m.subject })),
-              }}
-            />
+            <div className="zen-hide">
+              <DailyBriefing
+                account={account}
+                todayKey={todayKey}
+                initialText={cachedBriefing}
+                autoGenerate={automationPrefs.autoBriefing}
+                payload={{
+                  events: (today?.events ?? []).filter((e) => !e.allDay && e.end > now).map((e) => ({ time: fmt(e.start), title: e.title })),
+                  tasks: urgent.map((t) => ({ bucket: t.bucket === "overdue" ? "Atrasada" : "Hoje", title: t.title })),
+                  emails: actions.map((m) => ({ sender: m.sender, subject: m.subject })),
+                }}
+              />
+            </div>
           </div>
 
           <div aria-label="Resumo" className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -309,6 +317,32 @@ export default async function Home() {
               </div>
             </div>
           </div>
+
+          {mail && !(mail instanceof Error) && customCategories.length > 0 && (() => {
+            const customWithCounts = customCategories
+              .map((cat) => ({
+                ...cat,
+                count: mail.emails.filter((e) => e.category === cat.id).length,
+              }))
+              .filter((c) => c.count > 0);
+            if (customWithCounts.length === 0) return null;
+            return (
+              <div className="zen-hide flex flex-wrap items-center gap-2 pt-0.5">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-mute">
+                  Destaques:
+                </span>
+                {customWithCounts.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/emails?categoria=${encodeURIComponent(c.id)}`}
+                    className={`chip ${c.chip} no-underline transition-transform hover:scale-[1.03]`}
+                  >
+                    {c.label} · <strong className="ml-1 tabular-nums">{c.count}</strong>
+                  </Link>
+                ))}
+              </div>
+            );
+          })()}
         </div>
 
         <DayRing done={doneEvents} total={totalGoal} />
@@ -327,7 +361,9 @@ export default async function Home() {
         waiting={(waiting ?? []).map((w) => ({ threadId: w.threadId, to: w.to || w.toAddress, subject: w.subject, dias: w.dias }))}
       />
 
-      <ProactivePlan account={account} todayKey={todayKey} planItems={planItems} replan={replan} />
+      <div className="zen-hide">
+        <ProactivePlan account={account} todayKey={todayKey} planItems={planItems} replan={replan} />
+      </div>
 
       {/* Bloco central de ação: Fazer agora + Plano do dia */}
       <div className="spring-card spring-d2 grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
@@ -393,7 +429,7 @@ export default async function Home() {
           </ol>
         </section>
 
-        <section className="card bento-card min-w-0 lg:col-span-6">
+        <section className="zen-hide card bento-card min-w-0 lg:col-span-6">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-display text-xl font-semibold">E-mails que pedem ação</h2>
             {mail && !(mail instanceof Error) && <span className="text-[13px] text-mute">{actions.length} não lidos</span>}
@@ -418,7 +454,7 @@ export default async function Home() {
       </div>
 
       {mail && !(mail instanceof Error) && (
-        <div className="spring-card spring-d3">
+        <div className="zen-hide spring-card spring-d3">
           <NewsletterPlayer items={newsletters} rules={newsletterRules} mode="compact" />
         </div>
       )}

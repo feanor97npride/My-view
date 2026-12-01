@@ -37,6 +37,8 @@ export default function NewsletterPlayer({
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<string>("all");
+  const [onlyUnlistened, setOnlyUnlistened] = useState(false);
+  const [listenedIds, setListenedIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
 
   // Rule management state (full mode)
@@ -49,6 +51,48 @@ export default function NewsletterPlayer({
   useEffect(() => {
     setRuleList(rules);
   }, [rules]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("myview:listened-newsletters");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          setListenedIds(parsed as Record<string, boolean>);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const persistListened = (next: Record<string, boolean>) => {
+    try {
+      // Keep last 200 entries to prevent unbounded growth
+      const entries = Object.entries(next).filter(([, v]) => v).slice(-200);
+      localStorage.setItem("myview:listened-newsletters", JSON.stringify(Object.fromEntries(entries)));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const markListened = (id: string) => {
+    setListenedIds((prev) => {
+      if (prev[id]) return prev;
+      const next = { ...prev, [id]: true };
+      persistListened(next);
+      return next;
+    });
+  };
+
+  const toggleListened = (id: string) => {
+    setListenedIds((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      if (!next[id]) delete next[id];
+      persistListened(next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     return () => {
@@ -185,6 +229,7 @@ export default function NewsletterPlayer({
         },
         onEnd: () => {
           if (!cancelledRef.current) {
+            markListened(item.id);
             setActiveId(null);
             setActiveKind(null);
             setLoadingId(null);
@@ -242,6 +287,7 @@ export default function NewsletterPlayer({
           },
           onEnd: () => {
             if (!cancelledRef.current) {
+              markListened(item.id);
               void runIndex(idx + 1);
             }
           },
@@ -296,6 +342,7 @@ export default function NewsletterPlayer({
     const isPlayingSummary = activeId === item.id && activeKind === "summary";
     const isLoadingFull = loadingId === item.id && loadingKind === "full";
     const isLoadingSummary = loadingId === item.id && loadingKind === "summary";
+    const isListened = Boolean(listenedIds[item.id]);
     const summaryText = summaries[item.id];
     const bodyText = bodies[item.id];
 
@@ -303,17 +350,20 @@ export default function NewsletterPlayer({
       <li
         key={item.id}
         className={`kpi-tile flex flex-col gap-2.5 p-3.5 ${
-          activeId === item.id ? "border-primary bg-primary-soft/35" : ""
+          activeId === item.id ? "border-primary bg-primary-soft/35" : isListened ? "opacity-75" : ""
         }`}
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-xs text-mute">
-              {item.unread && <span className="live-dot" title="Não lido" aria-label="Não lido" />}
+              {item.unread && !isListened && <span className="live-dot" title="Não lido" aria-label="Não lido" />}
               {badgeCategory && (
                 <span className={`chip ${badgeCategory.chip} px-2 py-0 text-[10px]`}>
                   {badgeCategory.shortLabel}
                 </span>
+              )}
+              {isListened && (
+                <span className="chip chip-green px-2 py-0 text-[10px]">Ouvida ✓</span>
               )}
               <span className="truncate font-medium text-ink">{item.sender}</span>
               <span aria-hidden="true">·</span>
@@ -347,6 +397,16 @@ export default function NewsletterPlayer({
               }`}
             >
               {isLoadingSummary ? "⏳ Resumindo…" : isPlayingSummary ? "⏹ Parar" : "✨ Resumo 30s"}
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleListened(item.id)}
+              title={isListened ? "Desmarcar como ouvida" : "Marcar como já ouvida"}
+              className={`btn spring-btn min-h-9 px-2.5 py-1 text-xs ${
+                isListened ? "border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-300" : ""
+              }`}
+            >
+              {isListened ? "✓ Ouvida" : "Marcar ouvida"}
             </button>
             {bodyText && (
               <button
@@ -437,10 +497,17 @@ export default function NewsletterPlayer({
   }
 
   // Full mode (/newsletters) with separated category views & filter tabs
+  const filteredGroups = categorizedGroups.map((g) => ({
+    ...g,
+    items: onlyUnlistened ? g.items.filter((it) => !listenedIds[it.id]) : g.items,
+  }));
+
   const visibleGroups =
     selectedGroup === "all"
-      ? categorizedGroups
-      : categorizedGroups.filter((g) => g.category.id === selectedGroup);
+      ? filteredGroups
+      : filteredGroups.filter((g) => g.category.id === selectedGroup);
+
+  const visibleAllItems = filteredGroups.flatMap((g) => g.items);
 
   return (
     <div className="flex flex-col gap-5">
@@ -459,10 +526,10 @@ export default function NewsletterPlayer({
             }`}
           >
             <span>Visão separada</span>
-            <span className="opacity-80 tabular-nums">({items.length})</span>
+            <span className="opacity-80 tabular-nums">({visibleAllItems.length})</span>
           </button>
 
-          {categorizedGroups.map((g) => {
+          {filteredGroups.map((g) => {
             const active = selectedGroup === g.category.id;
             return (
               <button
@@ -486,17 +553,30 @@ export default function NewsletterPlayer({
           })}
         </div>
 
-        {items.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => void playQueueSequential("all", items)}
+            onClick={() => setOnlyUnlistened((prev) => !prev)}
+            aria-pressed={onlyUnlistened}
             className={`btn spring-btn min-h-9 px-3 py-1 text-xs ${
-              playingQueueKey === "all" ? "border-primary bg-primary-soft text-primary-ink" : "btn-primary"
+              onlyUnlistened ? "border-primary bg-primary-soft text-primary-ink" : ""
             }`}
           >
-            {playingQueueKey === "all" ? "⏹ Parar fila geral" : `▶ Ouvir todos (${items.length})`}
+            {onlyUnlistened ? "✓ Só não ouvidas" : "Só não ouvidas"}
           </button>
-        )}
+
+          {visibleAllItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void playQueueSequential("all", visibleAllItems)}
+              className={`btn spring-btn min-h-9 px-3 py-1 text-xs ${
+                playingQueueKey === "all" ? "border-primary bg-primary-soft text-primary-ink" : "btn-primary"
+              }`}
+            >
+              {playingQueueKey === "all" ? "⏹ Parar fila geral" : `▶ Ouvir todos (${visibleAllItems.length})`}
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (

@@ -50,12 +50,43 @@ export default function TodayTasks({
 }) {
   const router = useRouter();
   const [tasks, setTasks] = useState(initial);
-  useEffect(() => setTasks(initial), [initial]);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState(false);
   const [replanning, setReplanning] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("myview:today-task-order");
+      const order = raw ? (JSON.parse(raw) as string[]) : [];
+      if (Array.isArray(order) && order.length > 0) {
+        const rank = new Map(order.map((id, idx) => [id, idx]));
+        setTasks([...initial].sort((a, b) => (rank.get(a.id) ?? 9999) - (rank.get(b.id) ?? 9999)));
+        return;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setTasks(initial);
+  }, [initial]);
+
+  const moveTask = (id: string, delta: -1 | 1) => {
+    setTasks((prev) => {
+      const idx = prev.findIndex((t) => t.id === id);
+      const nextIdx = idx + delta;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(nextIdx, 0, item);
+      try {
+        localStorage.setItem("myview:today-task-order", JSON.stringify(copy.map((t) => t.id)));
+      } catch {
+        // ignore storage errors
+      }
+      return copy;
+    });
+  };
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
@@ -228,6 +259,30 @@ export default function TodayTasks({
                 ))}
               </select>
             </label>
+          )}
+          {tasks.length > 1 && (
+            <span className="ml-auto inline-flex items-center gap-1">
+              <button
+                type="button"
+                disabled={disabled || tasks[0]?.id === t.id}
+                onClick={() => moveTask(t.id, -1)}
+                title="Subir prioridade"
+                aria-label={`Subir ${t.title}`}
+                className="btn spring-btn min-h-8 px-2 py-0.5 text-xs disabled:opacity-35"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                disabled={disabled || tasks[tasks.length - 1]?.id === t.id}
+                onClick={() => moveTask(t.id, 1)}
+                title="Descer prioridade"
+                aria-label={`Descer ${t.title}`}
+                className="btn spring-btn min-h-8 px-2 py-0.5 text-xs disabled:opacity-35"
+              >
+                ↓
+              </button>
+            </span>
           )}
         </span>
       </li>

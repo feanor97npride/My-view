@@ -1432,6 +1432,28 @@ export default function TriageBoard({
             </button>
             <button
               type="button"
+              disabled={informativos.length === 0}
+              onClick={() => {
+                const targets = informativos.map((i) => i.id);
+                if (targets.length === 0) return;
+                setActionError(null);
+                const idSet = new Set(targets);
+                setItems((prev) => prev.map((x) => (idSet.has(x.id) ? { ...x, inInbox: false } : x)));
+                showToast(`${targets.length} informativos arquivados`, () => {
+                  setItems((prev) => prev.map((x) => (idSet.has(x.id) ? { ...x, inInbox: true } : x)));
+                  void Promise.all(targets.map((id) => postAction({ action: "unarchive", id })));
+                });
+                void Promise.all(targets.map((id) => postAction({ action: "archive", id }))).then((results) => {
+                  const failed = results.find((r) => !r.ok);
+                  if (failed && !failed.ok) setActionError(failed.error);
+                });
+              }}
+              className="btn spring-btn min-h-11 disabled:opacity-50"
+            >
+              {informativos.length === 0 ? "Tudo arquivado" : `Arquivar todos (${informativos.length})`}
+            </button>
+            <button
+              type="button"
               disabled={unreadInformativos.length === 0}
               onClick={markInformativosRead}
               className="btn btn-primary min-h-11 disabled:opacity-50"

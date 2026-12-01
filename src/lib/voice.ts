@@ -1,4 +1,4 @@
-export type SpeechRate = 1 | 1.25 | 1.5;
+export type SpeechRate = 1 | 1.25 | 1.5 | 2;
 
 export type SpeechState = {
   active: boolean;
@@ -10,10 +10,23 @@ export type SpeechState = {
   rate: SpeechRate;
 };
 
+const RATE_STORAGE_KEY = "myview:speech-rate";
+
+function readInitialRate(): SpeechRate {
+  if (typeof window === "undefined") return 1;
+  try {
+    const raw = Number(localStorage.getItem(RATE_STORAGE_KEY));
+    if (raw === 1 || raw === 1.25 || raw === 1.5 || raw === 2) return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 1;
+}
+
 let currentAudio: HTMLAudioElement | null = null;
 let currentUrl: string | null = null;
 let speechSeq = 0;
-let currentRate: SpeechRate = 1;
+let currentRate: SpeechRate = readInitialRate();
 
 let state: SpeechState = {
   active: false,
@@ -22,7 +35,7 @@ let state: SpeechState = {
   title: "",
   chunkIndex: 0,
   chunkTotal: 0,
-  rate: 1,
+  rate: currentRate,
 };
 
 const listeners = new Set<() => void>();
@@ -48,10 +61,21 @@ export function subscribeSpeech(fn: () => void): () => void {
 
 export function setSpeechRate(rate: SpeechRate): void {
   currentRate = rate;
+  try {
+    localStorage.setItem(RATE_STORAGE_KEY, String(rate));
+  } catch {
+    // ignore storage errors
+  }
   if (currentAudio) {
     currentAudio.playbackRate = rate;
   }
   emit({ rate });
+}
+
+export function seekSpeech(deltaSeconds: number): void {
+  if (!currentAudio || !Number.isFinite(currentAudio.duration)) return;
+  const next = Math.max(0, Math.min(currentAudio.duration - 0.1, currentAudio.currentTime + deltaSeconds));
+  currentAudio.currentTime = next;
 }
 
 export function togglePauseSpeech(): void {

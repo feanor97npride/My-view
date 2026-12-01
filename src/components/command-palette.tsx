@@ -128,6 +128,26 @@ export default function CommandPalette({
       ...(canSee("/configuracoes") ? [{ id: "config", label: "Ir para Configurações", group: "Navegação", keywords: "preferencias regras clickup", run: () => { setOpen(false); router.push("/configuracoes"); } }] : []),
       ...(isAdmin ? [{ id: "admin", label: "Ir para Administração", group: "Navegação", keywords: "admin usuarios permissoes acesso telas menus", run: () => { setOpen(false); router.push("/admin"); } }] : []),
       {
+        id: "zen-mode",
+        label: "🧘 Alternar Modo Foco Limpo (Home)",
+        group: "Interface",
+        keywords: "zen foco limpo concentracao home ocultar",
+        run: () => {
+          setOpen(false);
+          window.dispatchEvent(new CustomEvent("myview:toggle-zen"));
+        },
+      },
+      {
+        id: "shortcuts",
+        label: "⌨️ Ver guia de atalhos de teclado (?)",
+        group: "Interface",
+        keywords: "atalhos teclado ajuda shortcuts",
+        run: () => {
+          setOpen(false);
+          window.dispatchEvent(new CustomEvent("myview:open-shortcuts"));
+        },
+      },
+      {
         id: "tema",
         label: "Alternar tema Claro / Escuro",
         group: "Interface",
@@ -148,40 +168,119 @@ export default function CommandPalette({
     ];
   }, [query, router, allowedModules, isAdmin]);
 
+  const [remoteResults, setRemoteResults] = useState<{
+    emails: { id: string; subject: string; sender: string; category: string }[];
+    kb: { id: string; projeto: string; projetoNome: string; titulo: string; tema: string }[];
+  }>({ emails: [], kb: [] });
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!open || mode !== "search" || trimmed.length < 2 || trimmed.startsWith("+")) {
+      setRemoteResults({ emails: [], kb: [] });
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, { signal: ctrl.signal });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          emails?: { id: string; subject: string; sender: string; category: string }[];
+          kb?: { id: string; projeto: string; projetoNome: string; titulo: string; tema: string }[];
+        };
+        setRemoteResults({ emails: data.emails ?? [], kb: data.kb ?? [] });
+      } catch {
+        // ignore abort/network
+      }
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [open, mode, query]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return commands;
     if (q.startsWith("+")) return commands.filter((c) => c.id === "new-task");
-    return commands.filter(
+    const localMatches = commands.filter(
       (c) => c.label.toLowerCase().includes(q) || c.group.toLowerCase().includes(q) || (c.keywords?.includes(q) ?? false),
     );
-  }, [commands, query]);
+    const kbMatches: Command[] = remoteResults.kb.map((item) => ({
+      id: `kb:${item.id}`,
+      label: `📘 [${item.projetoNome}] ${item.titulo}`,
+      group: "Base de Conhecimento",
+      run: () => {
+        setOpen(false);
+        router.push(`/conhecimento/${item.projeto}?q=${encodeURIComponent(query.trim())}`);
+      },
+    }));
+    const emailMatches: Command[] = remoteResults.emails.map((em) => ({
+      id: `email:${em.id}`,
+      label: `✉️ ${em.subject}`,
+      group: "E-mails sincronizados",
+      run: () => {
+        setOpen(false);
+        router.push(`/emails?categoria=${encodeURIComponent(em.category)}`);
+      },
+    }));
+    return [...localMatches, ...kbMatches, ...emailMatches];
+  }, [commands, query, remoteResults, router]);
+
+  const pendingModeRef = useRef<"search" | "new-task">("search");
 
   useEffect(() => {
+    const openNewTask = () => {
+      pendingModeRef.current = "new-task";
+      setTaskTitle("");
+      setTaskError(null);
+      setMode("new-task");
+      setOpen(true);
+      setTimeout(() => taskInputRef.current?.focus(), 20);
+    };
+
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        pendingModeRef.current = "search";
         setOpen((v) => !v);
       } else if (e.key === "Escape") {
         setOpen(false);
+      } else if (e.key.toLowerCase() === "n" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const target = e.target as HTMLElement | null;
+        if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
+          return;
+        }
+        e.preventDefault();
+        openNewTask();
       }
     };
-    const onOpen = () => setOpen(true);
+    const onOpen = () => {
+      pendingModeRef.current = "search";
+      setOpen(true);
+    };
     document.addEventListener("keydown", onKey, true);
     window.addEventListener("myview:open-command-palette", onOpen);
+    window.addEventListener("myview:open-new-task", openNewTask);
     return () => {
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("myview:open-command-palette", onOpen);
+      window.removeEventListener("myview:open-new-task", openNewTask);
     };
   }, []);
 
   useEffect(() => {
     if (open) {
-      setMode("search");
+      const targetMode = pendingModeRef.current;
+      pendingModeRef.current = "search";
+      setMode(targetMode);
       setQuery("");
       setIdx(0);
       setTaskError(null);
-      setTimeout(() => inputRef.current?.focus(), 10);
+      setTimeout(() => {
+        if (targetMode === "new-task") taskInputRef.current?.focus();
+        else inputRef.current?.focus();
+      }, 15);
     }
   }, [open]);
 

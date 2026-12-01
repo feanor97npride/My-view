@@ -582,6 +582,11 @@ body {
   }
 }
 
+/* Zen / Foco Limpo mode on Home */
+:root[data-zen="1"] .zen-hide {
+  display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .page-enter, .spring-card, .toast-enter, .toast-bar, .pulse-line, .mva-float, .live-dot::after, .mva-shimmer, .kb-card-enter, .kb-panel-open, .kb-highlight-pulse, .lp-float-chip, .lp-word > span, .lp-marquee-track {
     animation: none !important;

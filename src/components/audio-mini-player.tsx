@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import {
   getSpeechState,
+  seekSpeech,
   setSpeechRate,
   stopSpeaking,
   subscribeSpeech,
@@ -10,7 +11,7 @@ import {
   type SpeechRate,
 } from "@/lib/voice";
 
-const RATES: SpeechRate[] = [1, 1.25, 1.5];
+const RATES: SpeechRate[] = [1, 1.25, 1.5, 2];
 
 export default function AudioMiniPlayer() {
   const s = useSyncExternalStore(subscribeSpeech, getSpeechState, getSpeechState);
@@ -23,7 +24,7 @@ export default function AudioMiniPlayer() {
   return (
     <aside
       aria-label="Player de áudio"
-      className="theme-ink toast-enter fixed right-4 bottom-20 z-40 flex w-[min(340px,calc(100vw-2rem))] flex-col gap-2.5 rounded-2xl border border-line-strong p-3.5 shadow-[0_16px_40px_rgba(0,0,0,0.4)] md:bottom-5"
+      className="theme-ink toast-enter fixed right-4 bottom-20 z-40 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2.5 rounded-2xl border border-line-strong p-3.5 shadow-[0_16px_40px_rgba(0,0,0,0.4)] md:bottom-5"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -40,22 +41,42 @@ export default function AudioMiniPlayer() {
         </span>
       </div>
 
-      <div className="h-1 w-full overflow-hidden rounded-full bg-line">
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
         <div
           className="h-full rounded-full bg-primary transition-[width] duration-300"
           style={{ width: `${Math.max(8, pct)}%` }}
         />
       </div>
 
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setSpeechRate(nextRate)}
-          title="Alterar velocidade de reprodução"
-          className="spring-btn cursor-pointer rounded-lg border border-line-strong bg-card px-2 py-1 font-mono text-[11px] font-semibold text-ink hover:border-primary"
-        >
-          {s.rate}x
-        </button>
+      <div className="flex items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setSpeechRate(nextRate)}
+            title="Alterar velocidade (1x, 1.25x, 1.5x, 2x)"
+            className="spring-btn cursor-pointer rounded-lg border border-line-strong bg-card px-2 py-1 font-mono text-[11px] font-semibold text-ink hover:border-primary"
+          >
+            {s.rate}x
+          </button>
+          <button
+            type="button"
+            onClick={() => seekSpeech(-15)}
+            disabled={s.preparing}
+            title="Voltar 15 segundos"
+            className="spring-btn cursor-pointer rounded-lg border border-line-strong bg-card px-2 py-1 font-mono text-[10.5px] font-semibold text-mute hover:border-primary hover:text-ink disabled:opacity-40"
+          >
+            -15s
+          </button>
+          <button
+            type="button"
+            onClick={() => seekSpeech(15)}
+            disabled={s.preparing}
+            title="Avançar 15 segundos"
+            className="spring-btn cursor-pointer rounded-lg border border-line-strong bg-card px-2 py-1 font-mono text-[10.5px] font-semibold text-mute hover:border-primary hover:text-ink disabled:opacity-40"
+          >
+            +15s
+          </button>
+        </div>
 
         <div className="flex items-center gap-1.5">
           <button
@@ -64,14 +85,15 @@ export default function AudioMiniPlayer() {
             disabled={s.preparing}
             className="spring-btn cursor-pointer rounded-lg border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink hover:border-primary disabled:opacity-50"
           >
-            {s.paused ? "▶ Retomar" : "⏸ Pausar"}
+            {s.paused ? "▶" : "⏸"}
           </button>
           <button
             type="button"
             onClick={stopSpeaking}
+            title="Parar áudio"
             className="spring-btn cursor-pointer rounded-lg border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-mute hover:border-red-400 hover:text-ink"
           >
-            ⏹ Parar
+            ⏹
           </button>
         </div>
       </div>

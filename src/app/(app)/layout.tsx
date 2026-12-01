@@ -14,6 +14,7 @@ import { MvaBrand } from "@/components/mva-brand";
 import NavLinks from "@/components/nav-links";
 import QuickDictate from "@/components/quick-dictate";
 import RouteAccessGuard from "@/components/route-access-guard";
+import ShortcutsModal from "@/components/shortcuts-modal";
 import SidebarShell, { type SidebarMeeting } from "@/components/sidebar-shell";
 import ThemeToggle from "@/components/theme-toggle";
 import VoiceAssistantMode, { VoiceModeTrigger } from "@/components/voice-assistant-mode";
@@ -177,6 +178,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <VoiceAssistantMode />
       <QuickDictate />
       <AudioMiniPlayer />
+      <ShortcutsModal />
     </div>
   );
 }
