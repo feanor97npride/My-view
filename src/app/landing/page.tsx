@@ -1,9 +1,9 @@
 import PublicHome from "@/components/public-home";
 
 export const metadata = {
-  title: "MY-VIEW · MVA Solutions — Sua rotina executiva em um só painel",
+  title: "MVA Solutions · Soluções Digitais, Automação com IA e Governança",
   description:
-    "Conheça o MY-VIEW da MVA Solutions: agenda Google integrada, triagem inteligente de e-mails, newsletters em áudio, ClickUp e base de conhecimento cifrada.",
+    "Projetamos e construímos sites de alta conversão, sistemas web sob medida, automações com IA e governança digital — do diagnóstico inicial à entrega em produção.",
 };
 
 export default function LandingPreviewPage() {

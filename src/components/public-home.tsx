@@ -1,113 +1,80 @@
 import Link from "next/link";
-import { signIn } from "@/auth";
 import LandingShowcase from "@/components/landing-showcase";
 import { MvaBrand, MvaMark } from "@/components/mva-brand";
 import { AnimatedNumber, Reveal, SpotlightCard } from "@/components/mva-motion";
 
-const HERO_WORDS = ["Sua", "rotina", "executiva", "em", "um", "só", "painel."];
+const HERO_WORDS = ["Soluções", "digitais", "que", "tiram", "operação", "do", "papel."];
+
+const CONTACT_MAILTO =
+  "mailto:marcos97.lotr@gmail.com?subject=Diagn%C3%B3stico%20de%20Solu%C3%A7%C3%A3o%20Digital%20%E2%80%94%20MVA%20Solutions&body=Ol%C3%A1%2C%20gostaria%20de%20conversar%20sobre%20um%20projeto%20com%20a%20MVA%20Solutions.";
 
 const MARQUEE_ROW_1 = [
-  "Google Agenda",
-  "Triagem inteligente Gmail",
-  "ClickUp Tarefas",
-  "Newsletters em Áudio",
-  "Google Drive",
-  "GitHub CI & Commits",
+  "Sites & Landing Pages",
+  "Sistemas Web Sob Medida",
+  "Automações com IA",
+  "Portais Executivos",
+  "Governança Digital",
+  "Dashboards em Tempo Real",
 ];
 
 const MARQUEE_ROW_2 = [
-  "Base de Conhecimento AES-256",
-  "Assistente Pessoal IA",
-  "Modo Foco Pomodoro",
-  "Busca Rápida Ctrl+K",
+  "Integrações Google Workspace",
+  "Fluxos ClickUp & CRM",
+  "Bases de Conhecimento AES-256",
   "Controle de Acesso RBAC",
-  "Briefing Diário em Voz",
+  "Agentes de Voz & Briefing IA",
+  "Deploy Contínuo em Nuvem",
 ];
 
-const MODULES_SHOWCASE = [
+const CASES = [
   {
-    tag: "Rotina",
-    title: "Painel Hoje & Semana",
-    problem: "Agenda, reuniões e prazos espalhados em abas diferentes logo cedo.",
-    delivery: "Linha do tempo do dia, blocos livres calculados automaticamente e metas priorizadas.",
-    domain: "mvasolutions.online/hoje",
-    pills: ["Agenda ao vivo", "Foco 25 min", "Carga semanal"],
+    tag: "Sistema sob medida",
+    title: "Cockpit Executivo & Triagem com IA",
+    problem: "Agenda, e-mails críticos, tarefas e boletins diários dispersos em dezenas de abas.",
+    delivery: "Portal privado integrado ao Google Workspace e ClickUp com triagem inteligente, voz e controle RBAC (Case MY-VIEW).",
+    domain: "mvasolutions.online",
+    pills: ["Google Workspace", "Triagem IA", "RBAC"],
   },
   {
-    tag: "Comunicação",
-    title: "Triagem & Newsletters em Áudio",
-    problem: "Caixa de entrada barulhenta escondendo e-mails críticos e boletins diários.",
-    delivery: "Filas por prioridade, destaques personalizados (ex.: Projeto KES) e player de voz.",
-    domain: "mvasolutions.online/emails",
-    pills: ["Ação", "Financeiro", "Resumo 30s IA"],
+    tag: "Governança & Dados",
+    title: "Base de Conhecimento & Governança Digital",
+    problem: "Decisões de consultoria, riscos e aprendizados de projetos perdidos em atas soltas.",
+    delivery: "Repositório cifrado AES-256 por projeto com busca global instantânea, filtros dinâmicos e Top 3 lições.",
+    domain: "governanca · mvasolutions",
+    pills: ["Cifrada AES-256", "Busca global", "Indicadores"],
   },
   {
-    tag: "Workspace",
-    title: "Base de Conhecimento & GitHub",
-    problem: "Decisões de projeto, aprendizados e status de deploy perdidos em conversas.",
-    delivery: "Repositório cifrado AES-256 por projeto com Top 3 lições, busca global e CI ao vivo.",
-    domain: "mvasolutions.online/conhecimento",
-    pills: ["Cifrada AES-256", "Top 3 lições", "Status CI"],
+    tag: "Presença Digital",
+    title: "Sites & Landing Pages de Alta Conversão",
+    problem: "Empresas com boa entrega técnica, mas com páginas lentas ou confusas para novos clientes.",
+    delivery: "Experiência editorial rápida, responsiva, com animações fluidas, SEO técnico e fluxo direto para contato.",
+    domain: "suaempresa.com.br",
+    pills: ["Alta performance", "SEO técnico", "Responsivo"],
   },
 ];
 
 const STEPS = [
   {
     num: "01",
-    title: "Conecte sua Conta Google",
-    desc: "Autenticação OAuth 2.0 segura. Você escolhe o acesso e pode revogar a qualquer momento.",
+    title: "Conversa e diagnóstico",
+    desc: "Entendemos seu gargalo operacional ou objetivo comercial antes de propor qualquer tecnologia.",
   },
   {
     num: "02",
-    title: "Sincronize agenda e filas",
-    desc: "O MY-VIEW organiza seus compromissos do dia, e-mails críticos, newsletters e entregas do ClickUp.",
+    title: "Escopo claro e protótipo",
+    desc: "Definimos exatamente o que entra na primeira entrega, prazos e critérios de resultado — sem surpresas.",
   },
   {
     num: "03",
-    title: "Priorize com IA e voz",
-    desc: "Ouça seus resumos diários, gere rascunhos inteligentes e filtre por categorias de destaque.",
+    title: "Construção iterativa",
+    desc: "Você acompanha a evolução em ambiente real com validações rápidas de visual, fluxo e integrações.",
   },
   {
     num: "04",
-    title: "Execute com privacidade",
-    desc: "Corpos de e-mail nunca são salvos em banco de dados e o painel administrativo controla cada tela.",
+    title: "Entrega no ar e evolução",
+    desc: "Publicação segura em nuvem, documentação organizada e base pronta para crescer com o negócio.",
   },
 ];
-
-function GoogleSignInButton({
-  label = "Entrar com Google",
-  className = "btn btn-primary lp-btn-sheen spring-btn min-h-12 rounded-full px-6 text-[15px]",
-}: {
-  label?: string;
-  className?: string;
-}) {
-  return (
-    <form
-      action={async () => {
-        "use server";
-        await signIn("google", { redirectTo: "/" });
-      }}
-    >
-      <button type="submit" className={className}>
-        <span>{label}</span>
-        <svg
-          className="arrow-nudge"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M5 12h14M13 6l6 6-6 6" />
-        </svg>
-      </button>
-    </form>
-  );
-}
 
 export default function PublicHome() {
   return (
@@ -115,32 +82,38 @@ export default function PublicHome() {
       {/* Cabeçalho fixo translúcido */}
       <header className="sticky top-0 z-40 border-b border-line bg-card/85 backdrop-blur-md">
         <div className="mx-auto flex min-h-[74px] w-full max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-8">
-          <Link href="/" className="no-underline" aria-label="MY-VIEW · MVA Solutions">
+          <Link href="/" className="no-underline" aria-label="MVA Solutions">
             <MvaBrand />
           </Link>
 
-          <nav aria-label="Principal" className="flex items-center gap-4 text-sm sm:gap-7">
-            <a href="#recursos" className="hidden font-medium text-mute no-underline transition-colors hover:text-ink md:inline">
-              Recursos
+          <nav aria-label="Principal" className="flex items-center gap-3 text-sm sm:gap-6">
+            <a href="#servicos" className="hidden font-medium text-mute no-underline transition-colors hover:text-ink md:inline">
+              Serviços
             </a>
-            <a href="#modulos" className="hidden font-medium text-mute no-underline transition-colors hover:text-ink md:inline">
-              Módulos
+            <a href="#solucoes" className="hidden font-medium text-mute no-underline transition-colors hover:text-ink md:inline">
+              Soluções
             </a>
             <a href="#como-funciona" className="hidden font-medium text-mute no-underline transition-colors hover:text-ink lg:inline">
               Como funciona
             </a>
-            <Link href="/privacidade" className="hidden font-medium text-mute no-underline transition-colors hover:text-ink sm:inline">
-              Privacidade
+            <Link
+              href="/login"
+              className="btn spring-btn min-h-9 rounded-full border-line-strong bg-bg px-3.5 text-xs font-semibold text-ink no-underline hover:bg-primary-soft sm:min-h-10 sm:px-4 sm:text-sm"
+            >
+              Portal MY-VIEW
             </Link>
-            <Link href="/login" className="btn btn-primary lp-btn-sheen spring-btn min-h-10 rounded-full px-5 text-sm no-underline">
-              Entrar
-            </Link>
+            <a
+              href="#contato"
+              className="btn btn-primary lp-btn-sheen spring-btn hidden min-h-10 rounded-full px-5 text-sm no-underline sm:inline-flex"
+            >
+              Falar com a MVA
+            </a>
           </nav>
         </div>
       </header>
 
       <main className="flex-1">
-        {/* 1 · HERO EDITORIAL COM CHIPS FLUTUANTES + SHOWCASE INTERATIVO */}
+        {/* 1 · HERO EDITORIAL — VITRINE DE SERVIÇOS E SOLUÇÕES MVA */}
         <section id="inicio" className="relative isolate overflow-x-clip pt-14 pb-8 sm:pt-20 md:pt-24">
           {/* Halo radial suave MVA */}
           <div
@@ -157,11 +130,11 @@ export default function PublicHome() {
             <div className="lp-float-chip absolute left-6 top-6 flex items-center gap-2.5 rounded-2xl border border-line bg-card/95 px-3.5 py-2.5 text-xs font-semibold text-ink shadow-[var(--shadow)] backdrop-blur-sm">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary-soft text-primary-ink">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" />
-                  <path d="M16 2v4M8 2v4M3 10h18" />
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <path d="M3 9h18" />
                 </svg>
               </span>
-              Agenda sincronizada
+              Sites & Landing Pages
             </div>
 
             <div
@@ -170,10 +143,10 @@ export default function PublicHome() {
             >
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary-soft text-primary-ink">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 6h18v12H3zM3 7l9 6 9-6" />
+                  <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
                 </svg>
               </span>
-              Triagem inteligente
+              Automações com IA
             </div>
 
             <div
@@ -182,11 +155,10 @@ export default function PublicHome() {
             >
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary-soft text-primary-ink">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M4 6h16M4 12h16M4 18h10" />
                 </svg>
               </span>
-              Newsletters em áudio
+              Sistemas sob medida
             </div>
 
             <div
@@ -195,19 +167,18 @@ export default function PublicHome() {
             >
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary-soft text-primary-ink">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  <path d="M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z" />
                 </svg>
               </span>
-              Base cifrada AES-256
+              Governança Digital
             </div>
           </div>
 
           <div className="relative z-20 mx-auto w-full max-w-[1200px] px-4 text-center sm:px-8">
-            <span className="kicker">MVA Solutions · MY-VIEW</span>
+            <span className="kicker">MVA Solutions · Engenharia & Soluções Digitais</span>
 
             <h1
-              aria-label="Sua rotina executiva em um só painel."
+              aria-label="Soluções digitais que tiram operação do papel."
               className="mx-auto mt-5 max-w-[14ch] font-display text-[clamp(2.7rem,7.2vw,6rem)] font-extrabold leading-[0.96] tracking-[-0.045em] text-ink"
             >
               {HERO_WORDS.map((word, idx) => (
@@ -217,33 +188,52 @@ export default function PublicHome() {
               ))}
             </h1>
 
-            <p className="mx-auto mt-6 max-w-[54ch] text-base leading-relaxed text-mute sm:text-lg">
-              O <strong className="font-semibold text-ink">MY-VIEW</strong> conecta sua Conta Google ao seu ritmo de trabalho: agenda, triagem de e-mails com IA, newsletters em áudio, entregas do ClickUp e base de conhecimento privada em uma única interface.
+            <p className="mx-auto mt-6 max-w-[56ch] text-base leading-relaxed text-mute sm:text-lg">
+              Na <strong className="font-semibold text-ink">MVA Solutions</strong>, projetamos e construímos sites de alta conversão, sistemas web sob medida, automações com IA e estruturas de governança digital — do diagnóstico inicial até a operação rodando em produção.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <GoogleSignInButton />
               <a
-                href="#modulos"
+                href="#contato"
+                className="btn btn-primary lp-btn-sheen spring-btn min-h-12 rounded-full px-6 text-[15px] no-underline"
+              >
+                <span>Solicitar diagnóstico</span>
+                <svg
+                  className="arrow-nudge"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </a>
+              <a
+                href="#solucoes"
                 className="btn spring-btn min-h-12 rounded-full border-line-strong bg-card px-6 text-[15px] text-ink no-underline hover:bg-primary-soft"
               >
-                Explorar módulos
+                Ver vitrine de soluções
               </a>
             </div>
 
-            {/* Janela interativa do produto */}
+            {/* Vitrine interativa de frentes de solução */}
             <LandingShowcase />
           </div>
         </section>
 
         {/* 2 · FAIXA EDITORIAL DE NÚMEROS */}
-        <section aria-label="Números do MY-VIEW" className="mx-auto w-full max-w-[1200px] px-4 pt-16 sm:px-8 md:pt-24">
+        <section aria-label="Pilares da MVA Solutions" className="mx-auto w-full max-w-[1200px] px-4 pt-16 sm:px-8 md:pt-24">
           <div className="grid grid-cols-2 border-t-2 border-ink md:grid-cols-4">
             {[
-              { num: 10, suffix: "", desc: "módulos integrados para governar sua rotina" },
-              { num: 1, suffix: "", desc: "login seguro com sua Conta Google (OAuth 2.0)" },
-              { num: 0, suffix: "", desc: "corpos de e-mail armazenados em banco de dados" },
-              { num: 30, suffix: "s", desc: "para ouvir o resumo em áudio das suas newsletters" },
+              { num: 4, suffix: "", desc: "frentes de atuação: sites, sistemas, IA e governança" },
+              { num: 4, suffix: "", desc: "etapas objetivas, da conversa inicial à entrega no ar" },
+              { num: 100, suffix: "%", desc: "soluções desenhadas sob medida para a sua operação" },
+              { num: 1, suffix: "", desc: "diagnóstico inicial antes de definir o escopo" },
             ].map((item, idx) => (
               <Reveal
                 key={item.desc}
@@ -255,21 +245,21 @@ export default function PublicHome() {
                 <div className="font-display text-[clamp(3.2rem,7.2vw,6.2rem)] font-extrabold leading-[0.88] tracking-[-0.06em] text-ink tabular-nums">
                   <AnimatedNumber value={item.num} suffix={item.suffix} />
                 </div>
-                <p className="m-0 mt-3 max-w-[18ch] text-sm leading-snug text-mute">{item.desc}</p>
+                <p className="m-0 mt-3 max-w-[19ch] text-sm leading-snug text-mute">{item.desc}</p>
               </Reveal>
             ))}
           </div>
         </section>
 
-        {/* 3 · RECURSOS EM BENTO GRID ASSIMÉTRICO */}
-        <section id="recursos" className="mx-auto w-full max-w-[1200px] px-4 pt-20 sm:px-8 md:pt-28">
+        {/* 3 · SERVIÇOS EM BENTO GRID ASSIMÉTRICO */}
+        <section id="servicos" className="mx-auto w-full max-w-[1200px] px-4 pt-20 sm:px-8 md:pt-28">
           <Reveal className="mb-10 max-w-2xl">
-            <span className="kicker">Recursos principais</span>
+            <span className="kicker">Serviços</span>
             <h2 className="m-0 mt-3 font-display text-[clamp(2rem,4.6vw,3.8rem)] font-extrabold leading-[0.98] tracking-[-0.04em] text-ink">
-              Menos abas abertas. Mais clareza para decidir.
+              Frentes claras para o seu negócio aparecer e operar melhor.
             </h2>
             <p className="m-0 mt-4 text-base leading-relaxed text-mute">
-              Cada módulo foi desenhado para responder rápido ao que importa agora, mantendo controle total sobre seus dados e permissões.
+              Cada serviço deixa transparente o resultado esperado e o limite do escopo, para você investir no que gera impacto real.
             </p>
           </Reveal>
 
@@ -279,30 +269,38 @@ export default function PublicHome() {
               <SpotlightCard className="bento-card flex h-full flex-col gap-5 rounded-[26px] border border-line bg-card p-6 sm:p-8">
                 <div className="flex flex-col gap-2">
                   <h3 className="m-0 font-display text-2xl font-bold tracking-[-0.03em] text-ink sm:text-3xl">
-                    Triagem inteligente de E-mails
+                    Sites, Landing Pages & Presença Digital
                   </h3>
                   <p className="m-0 text-sm leading-relaxed text-mute sm:text-base">
-                    Separe automaticamente o que exige ação, financeiro, trabalho e projetos prioritários com atalhos de teclado.
+                    Páginas rápidas, modernas e objetivas para posicionar sua marca, explicar sua oferta sem ruído e gerar novos contatos.
                   </p>
                 </div>
 
                 <div className="rounded-2xl border border-line bg-bg p-4">
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                    <div className="rounded-xl p-3" style={{ background: "var(--k-acao)", color: "var(--kt-acao)" }}>
-                      <div className="font-display text-xl font-bold leading-none">Ação</div>
-                      <div className="mt-1 text-[11px] opacity-80">Prioridade máxima</div>
+                  <div className="overflow-hidden rounded-xl border border-line bg-card">
+                    <div className="flex items-center gap-1.5 border-b border-line px-3.5 py-2.5 text-[11px] text-mute">
+                      <i className="h-2 w-2 rounded-full bg-line-strong" />
+                      <i className="h-2 w-2 rounded-full bg-line-strong" />
+                      <i className="h-2 w-2 rounded-full bg-line-strong" />
+                      <span className="ml-auto font-mono">suaempresa.com.br</span>
                     </div>
-                    <div className="rounded-xl p-3" style={{ background: "var(--k-financeiro)", color: "var(--kt-financeiro)" }}>
-                      <div className="font-display text-xl font-bold leading-none">Financeiro</div>
-                      <div className="mt-1 text-[11px] opacity-80">Vencimentos & notas</div>
-                    </div>
-                    <div className="rounded-xl p-3" style={{ background: "var(--k-trabalho)", color: "var(--kt-trabalho)" }}>
-                      <div className="font-display text-xl font-bold leading-none">Trabalho</div>
-                      <div className="mt-1 text-[11px] opacity-80">Equipes & clientes</div>
-                    </div>
-                    <div className="rounded-xl p-3" style={{ background: "#C4B5FD", color: "#1E103C" }}>
-                      <div className="font-display text-xl font-bold leading-none">+ Destaque</div>
-                      <div className="mt-1 text-[11px] opacity-80">Projetos customizados</div>
+                    <div className="grid gap-3 p-4">
+                      <div
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-white"
+                        style={{ background: "linear-gradient(135deg, #0B1220, #2563EB)" }}
+                      >
+                        <strong className="font-display text-base tracking-tight">
+                          Sua proposta de valor, clara logo na primeira tela.
+                        </strong>
+                        <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[#0B1220]">
+                          Solicitar contato
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2.5">
+                        <div className="h-10 rounded-lg border border-line bg-bg" />
+                        <div className="h-10 rounded-lg border border-line bg-bg" />
+                        <div className="h-10 rounded-lg border border-line bg-bg" />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -310,11 +308,11 @@ export default function PublicHome() {
                 <dl className="m-0 mt-auto grid gap-3 border-t border-line pt-4 text-sm sm:grid-cols-2">
                   <div>
                     <dt className="font-semibold text-ink">Resultado</dt>
-                    <dd className="m-0 mt-0.5 text-mute">Você enxerga em segundos só os e-mails que realmente precisam de você.</dd>
+                    <dd className="m-0 mt-0.5 text-mute">Quem acessa entende rapidamente o que você resolve e como começar a conversa.</dd>
                   </div>
                   <div>
-                    <dt className="font-semibold text-ink">Privacidade</dt>
-                    <dd className="m-0 mt-0.5 text-mute">Apenas metadados são indexados; o corpo completo permanece no Gmail.</dd>
+                    <dt className="font-semibold text-ink">Escopo</dt>
+                    <dd className="m-0 mt-0.5 text-mute">Design, desenvolvimento, SEO técnico e publicação em nuvem com domínio próprio.</dd>
                   </div>
                 </dl>
               </SpotlightCard>
@@ -325,27 +323,27 @@ export default function PublicHome() {
               <SpotlightCard className="bento-card flex h-full flex-col gap-5 rounded-[26px] border border-line bg-card p-6 sm:p-8">
                 <div className="flex flex-col gap-2">
                   <h3 className="m-0 font-display text-2xl font-bold tracking-[-0.03em] text-ink sm:text-3xl">
-                    Agenda & Foco Diário
+                    Automações & Agentes de IA
                   </h3>
                   <p className="m-0 text-sm leading-relaxed text-mute">
-                    Reuniões do Google Agenda combinadas com blocos livres e timer Pomodoro na barra lateral.
+                    Fluxos inteligentes que tiram tarefas repetitivas das planilhas, e-mails e mensagens da equipe.
                   </p>
                 </div>
 
                 <div className="flex flex-col gap-2 rounded-2xl border border-line bg-bg p-4 text-xs font-medium text-ink">
-                  <span className="rounded-xl border border-line bg-card px-3 py-2.5">Reunião sincronizada da Agenda</span>
+                  <span className="rounded-xl border border-line bg-card px-3 py-2.5">Dado ou e-mail recebido</span>
                   <span className="ml-4 rounded-xl border border-line bg-card px-3 py-2.5">
-                    <span className="mr-1.5 text-primary">↳</span>Bloco livre calculado automaticamente
+                    <span className="mr-1.5 text-primary">↳</span>IA classifica, resume e valida
                   </span>
                   <span className="ml-8 rounded-xl border border-line bg-card px-3 py-2.5">
-                    <span className="mr-1.5 text-primary">↳</span>Ciclo de foco 25 min iniciado
+                    <span className="mr-1.5 text-primary">↳</span>Ação executada no painel / CRM
                   </span>
                 </div>
 
                 <dl className="m-0 mt-auto grid gap-3 border-t border-line pt-4 text-sm">
                   <div>
                     <dt className="font-semibold text-ink">Resultado</dt>
-                    <dd className="m-0 mt-0.5 text-mute">Menos troca de contexto entre calendário, lista de tarefas e e-mail.</dd>
+                    <dd className="m-0 mt-0.5 text-mute">Menos retrabalho manual e informação organizada em tempo real para decisão.</dd>
                   </div>
                 </dl>
               </SpotlightCard>
@@ -356,33 +354,33 @@ export default function PublicHome() {
               <SpotlightCard className="bento-card grid gap-6 rounded-[26px] border border-line bg-card p-6 sm:p-8 lg:grid-cols-2 lg:items-center lg:gap-12">
                 <div className="flex flex-col gap-4">
                   <h3 className="m-0 font-display text-2xl font-bold tracking-[-0.03em] text-ink sm:text-3xl">
-                    Newsletters em Áudio, Assistente IA & Controle RBAC
+                    Sistemas Sob Medida, Portais & Governança Digital
                   </h3>
                   <p className="m-0 text-sm leading-relaxed text-mute sm:text-base">
-                    Ouça seus boletins diários de IA e Geopolítica separados por categoria, dite tarefas por voz e gerencie exatamente quais telas cada usuário pode acessar.
+                    Desenvolvemos portais internos, painéis executivos, bases de conhecimento cifradas e frameworks de governança digital conectados às ferramentas que sua equipe já usa.
                   </p>
                   <dl className="m-0 grid gap-3 border-t border-line pt-4 text-sm sm:grid-cols-2">
                     <div>
-                      <dt className="font-semibold text-ink">Produtividade ativa</dt>
-                      <dd className="m-0 mt-0.5 text-mute">Player global flutuante acompanha você enquanto navega pelo portal.</dd>
+                      <dt className="font-semibold text-ink">Arquitetura sob medida</dt>
+                      <dd className="m-0 mt-0.5 text-mute">Controle de acesso por perfil (RBAC), integrações seguras e performance em nuvem.</dd>
                     </div>
                     <div>
-                      <dt className="font-semibold text-ink">Governança</dt>
-                      <dd className="m-0 mt-0.5 text-mute">Painel administrativo dedicado para liberar ou restringir módulos por e-mail.</dd>
+                      <dt className="font-semibold text-ink">Governança prática</dt>
+                      <dd className="m-0 mt-0.5 text-mute">Ritos, indicadores e documentação viva para dar previsibilidade às entregas.</dd>
                     </div>
                   </dl>
                 </div>
 
                 <div className="flex flex-wrap gap-2.5 rounded-2xl border border-line bg-bg p-5">
                   {[
-                    "Resumo Diário de IA",
-                    "Resumo Geo Político",
-                    "Resumo 30s com IA",
-                    "Mini-player flutuante",
-                    "Ditar rápido (Alt+D)",
-                    "Assistente (Ctrl+J)",
-                    "Busca rápida (Ctrl+K)",
-                    "Painel Admin RBAC",
+                    "Portais internos",
+                    "Cockpits executivos",
+                    "Governança Digital",
+                    "Integração Google Workspace",
+                    "ClickUp & APIs",
+                    "Bases cifradas AES-256",
+                    "Controle RBAC",
+                    "Consultoria de processos",
                   ].map((chip) => (
                     <span
                       key={chip}
@@ -399,18 +397,23 @@ export default function PublicHome() {
           {/* CTA intermediário */}
           <Reveal className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-line bg-card p-6 shadow-[var(--shadow-sm)]">
             <p className="m-0 max-w-xl font-display text-lg font-bold tracking-tight text-ink">
-              Quer ver como seus e-mails, agenda e entregas ficam organizados no MY-VIEW?
+              Não sabe qual frente faz mais sentido para o seu momento? Conte sua situação e indicamos o melhor caminho.
             </p>
-            <GoogleSignInButton label="Acessar com Google" />
+            <a
+              href={CONTACT_MAILTO}
+              className="btn btn-primary lp-btn-sheen spring-btn min-h-11 rounded-full px-6 text-sm no-underline"
+            >
+              Conversar sobre o meu caso
+            </a>
           </Reveal>
 
-          {/* Marquee duplo de integrações */}
+          {/* Marquee duplo de capacidades */}
           <div className="mt-16 md:mt-24">
-            <h3 className="m-0 max-w-[18ch] font-display text-2xl font-extrabold leading-tight tracking-[-0.03em] text-ink sm:text-3xl">
-              Todos os seus canais operando no mesmo ritmo.
+            <h3 className="m-0 max-w-[20ch] font-display text-2xl font-extrabold leading-tight tracking-[-0.03em] text-ink sm:text-3xl">
+              Tecnologia, processo e design trabalhando juntos.
             </h3>
 
-            <div className="lp-marquee-mask mt-7 flex flex-col gap-3.5 overflow-hidden" aria-label="Integrações e recursos">
+            <div className="lp-marquee-mask mt-7 flex flex-col gap-3.5 overflow-hidden" aria-label="Capacidades e tecnologias">
               <div className="lp-marquee-track">
                 {[0, 1].map((dup) => (
                   <div key={dup} className="flex gap-3.5 pr-3.5">
@@ -454,21 +457,21 @@ export default function PublicHome() {
           </div>
         </section>
 
-        {/* 4 · MÓDULOS EM 3 COLUNAS COM MOCKUPS */}
-        <section id="modulos" className="mx-auto w-full max-w-[1200px] px-4 pt-20 sm:px-8 md:pt-28">
+        {/* 4 · VITRINE DE SOLUÇÕES E CASES EM 3 COLUNAS */}
+        <section id="solucoes" className="mx-auto w-full max-w-[1200px] px-4 pt-20 sm:px-8 md:pt-28">
           <Reveal className="mb-10 max-w-2xl">
-            <span className="kicker">Módulos do portal</span>
+            <span className="kicker">Vitrine de soluções</span>
             <h2 className="m-0 mt-3 font-display text-[clamp(2rem,4.6vw,3.8rem)] font-extrabold leading-[0.98] tracking-[-0.04em] text-ink">
-              Do primeiro e-mail à entrega final.
+              Do problema operacional à entrega no ar.
             </h2>
             <p className="m-0 mt-4 text-base leading-relaxed text-mute">
-              Navegação agrupada em categorias retráteis para você manter em tela apenas o que faz parte da sua rotina.
+              Exemplos reais do que construímos: plataformas próprias, governança de projetos e experiências web sob medida.
             </p>
           </Reveal>
 
           <div className="grid gap-5 lg:grid-cols-3">
-            {MODULES_SHOWCASE.map((mod, idx) => (
-              <Reveal key={mod.title} delay={idx * 70}>
+            {CASES.map((item, idx) => (
+              <Reveal key={item.title} delay={idx * 70}>
                 <article className="group flex h-full flex-col overflow-hidden rounded-[26px] border border-line bg-card transition-all duration-300 hover:border-primary/40 hover:shadow-[var(--shadow)]">
                   <div className="border-b border-line bg-bg px-5 pt-5">
                     <div className="overflow-hidden rounded-t-2xl border border-b-0 border-line bg-card transition-transform duration-500 ease-out group-hover:-translate-y-1.5">
@@ -476,12 +479,12 @@ export default function PublicHome() {
                         <i className="h-2 w-2 rounded-full bg-line-strong" />
                         <i className="h-2 w-2 rounded-full bg-line-strong" />
                         <i className="h-2 w-2 rounded-full bg-line-strong" />
-                        <span className="ml-auto font-mono text-[10px] text-mute">{mod.domain}</span>
+                        <span className="ml-auto font-mono text-[10px] text-mute">{item.domain}</span>
                       </div>
                       <div className="flex flex-col gap-2.5 p-4">
-                        <div className="font-display text-sm font-bold text-ink">{mod.title}</div>
+                        <div className="font-display text-sm font-bold text-ink">{item.title}</div>
                         <div className="flex flex-wrap gap-1.5">
-                          {mod.pills.map((pill) => (
+                          {item.pills.map((pill) => (
                             <span key={pill} className="chip chip-blue text-[10px]">
                               {pill}
                             </span>
@@ -493,17 +496,17 @@ export default function PublicHome() {
 
                   <div className="flex flex-1 flex-col gap-4 p-6">
                     <span className="w-fit rounded-full border border-line-strong px-3 py-0.5 text-xs font-semibold text-mute">
-                      {mod.tag}
+                      {item.tag}
                     </span>
-                    <h3 className="m-0 font-display text-xl font-bold tracking-tight text-ink">{mod.title}</h3>
+                    <h3 className="m-0 font-display text-xl font-bold tracking-tight text-ink">{item.title}</h3>
                     <dl className="m-0 mt-auto grid gap-3 border-t border-line pt-4 text-sm">
                       <div>
                         <dt className="font-semibold text-ink">Desafio</dt>
-                        <dd className="m-0 mt-0.5 text-mute">{mod.problem}</dd>
+                        <dd className="m-0 mt-0.5 text-mute">{item.problem}</dd>
                       </div>
                       <div>
-                        <dt className="font-semibold text-ink">No MY-VIEW</dt>
-                        <dd className="m-0 mt-0.5 text-mute">{mod.delivery}</dd>
+                        <dt className="font-semibold text-ink">Solução entregue</dt>
+                        <dd className="m-0 mt-0.5 text-mute">{item.delivery}</dd>
                       </div>
                     </dl>
                   </div>
@@ -516,7 +519,7 @@ export default function PublicHome() {
         {/* 5 · COMO FUNCIONA (4 ETAPAS) */}
         <section id="como-funciona" className="mx-auto w-full max-w-[1200px] px-4 pt-20 sm:px-8 md:pt-28">
           <Reveal className="mb-10 max-w-2xl">
-            <span className="kicker">Como funciona</span>
+            <span className="kicker">Como trabalhamos</span>
             <h2 className="m-0 mt-3 font-display text-[clamp(2rem,4.6vw,3.8rem)] font-extrabold leading-[0.98] tracking-[-0.04em] text-ink">
               Um caminho simples, sem surpresas.
             </h2>
@@ -538,7 +541,7 @@ export default function PublicHome() {
         </section>
 
         {/* 6 · CTA FINAL ESCURO (TINTA MVA) */}
-        <section id="comecar" className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-8 md:py-28">
+        <section id="contato" className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-8 md:py-28">
           <Reveal>
             <div className="theme-ink relative overflow-hidden rounded-[30px] border border-line p-8 text-center shadow-[0_24px_60px_rgba(11,18,32,0.22)] sm:p-14">
               <div className="dot-grid pointer-events-none absolute inset-0 opacity-35" aria-hidden="true" />
@@ -548,20 +551,39 @@ export default function PublicHome() {
                 style={{ background: "radial-gradient(circle, var(--primary) 0%, transparent 70%)" }}
               />
               <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-5">
-                <span className="kicker">Comece agora</span>
+                <span className="kicker">Vamos construir juntos</span>
                 <h2 className="m-0 font-display text-3xl font-extrabold tracking-[-0.035em] text-ink sm:text-5xl">
-                  Sua operação diária, organizada com método.
+                  Conte o que você precisa tirar do papel.
                 </h2>
                 <p className="m-0 max-w-xl text-sm leading-relaxed text-mute sm:text-base">
-                  Entre com sua Conta Google para acessar o painel executivo MY-VIEW. Transparência total sobre permissões e dados.
+                  Seja uma landing page, uma automação com IA, um portal interno ou governança digital — começamos com uma conversa objetiva para mapear o melhor caminho.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                  <GoogleSignInButton />
+                  <a
+                    href={CONTACT_MAILTO}
+                    className="btn btn-primary lp-btn-sheen spring-btn min-h-12 rounded-full px-6 text-[15px] no-underline"
+                  >
+                    <span>Falar por e-mail</span>
+                    <svg
+                      className="arrow-nudge"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M5 12h14M13 6l6 6-6 6" />
+                    </svg>
+                  </a>
                   <Link
-                    href="/privacidade"
+                    href="/login"
                     className="btn spring-btn min-h-12 rounded-full border-line-strong bg-transparent px-6 text-[15px] text-ink no-underline hover:bg-card"
                   >
-                    Como seus dados são usados
+                    Acessar Portal MY-VIEW
                   </Link>
                 </div>
               </div>
@@ -575,9 +597,12 @@ export default function PublicHome() {
         <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 text-xs text-mute sm:px-8">
           <div className="flex items-center gap-3">
             <MvaMark className="h-4 w-auto" />
-            <span>MY-VIEW · MVA Solutions · Painel executivo de produtividade</span>
+            <span>MVA Solutions · Engenharia, Automação e Soluções Digitais</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
+            <Link href="/login" className="text-mute no-underline transition-colors hover:text-ink">
+              Portal MY-VIEW
+            </Link>
             <Link href="/privacidade" className="text-mute no-underline transition-colors hover:text-ink">
               Política de Privacidade
             </Link>

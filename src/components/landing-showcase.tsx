@@ -2,19 +2,19 @@
 
 import { useState } from "react";
 
-type TabId = "hoje" | "emails" | "newsletters" | "conhecimento" | "clickup";
+type SolutionId = "sites" | "sistemas" | "automacao" | "governanca" | "integracoes";
 
-const TABS: { id: TabId; label: string; status: string }[] = [
-  { id: "hoje", label: "Hoje", status: "Sincronizado" },
-  { id: "emails", label: "E-mails", status: "Triagem ativa" },
-  { id: "newsletters", label: "Newsletters", status: "Áudio pronto" },
-  { id: "clickup", label: "ClickUp", status: "Em dia" },
-  { id: "conhecimento", label: "Conhecimento", status: "Cifrado AES-256" },
+const SOLUTIONS: { id: SolutionId; label: string; status: string }[] = [
+  { id: "sites", label: "Sites & Landing Pages", status: "Alta conversão" },
+  { id: "sistemas", label: "Portais & Sistemas", status: "Sob medida" },
+  { id: "automacao", label: "Automações & IA", status: "Fluxo ativo" },
+  { id: "governanca", label: "Governança Digital", status: "Estruturado" },
+  { id: "integracoes", label: "Integrações & APIs", status: "Conectado" },
 ];
 
 export default function LandingShowcase() {
-  const [active, setActive] = useState<TabId>("hoje");
-  const current = TABS.find((t) => t.id === active) ?? TABS[0];
+  const [active, setActive] = useState<SolutionId>("sites");
+  const current = SOLUTIONS.find((s) => s.id === active) ?? SOLUTIONS[0];
 
   return (
     <div className="relative mx-auto mt-14 w-full max-w-[1060px] rounded-[24px] border border-line bg-card text-left shadow-[0_24px_60px_rgba(11,18,32,0.10),0_0_0_8px_color-mix(in_srgb,var(--card)_55%,transparent)]">
@@ -25,35 +25,35 @@ export default function LandingShowcase() {
           <i className="h-2.5 w-2.5 rounded-full bg-line-strong" />
           <i className="h-2.5 w-2.5 rounded-full bg-line-strong" />
         </span>
-        <span className="font-medium">MY-VIEW · Painel executivo</span>
+        <span className="font-medium">MVA Solutions · Vitrine de soluções</span>
         <span className="ml-auto rounded-full bg-primary-soft px-3 py-1 text-[11px] font-semibold text-primary-ink">
-          Prévia interativa
+          Demonstração interativa
         </span>
       </div>
 
-      {/* Corpo em 2 colunas: menu lateral + conteúdo ao vivo */}
-      <div className="grid md:grid-cols-[215px_1fr]">
+      {/* Corpo em 2 colunas: menu lateral + prévia interativa */}
+      <div className="grid md:grid-cols-[230px_1fr]">
         <div
           role="tablist"
-          aria-label="Módulos do MY-VIEW"
+          aria-label="Frentes de solução da MVA Solutions"
           className="flex gap-1 overflow-x-auto border-b border-line p-3 md:flex-col md:overflow-visible md:border-b-0 md:border-r md:p-4"
         >
-          {TABS.map((tab) => {
-            const isActive = tab.id === active;
+          {SOLUTIONS.map((sol) => {
+            const isActive = sol.id === active;
             return (
               <button
-                key={tab.id}
+                key={sol.id}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                onClick={() => setActive(tab.id)}
+                onClick={() => setActive(sol.id)}
                 className={`cursor-pointer whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm transition-colors ${
                   isActive
                     ? "bg-primary-soft font-semibold text-primary-ink"
                     : "font-medium text-mute hover:bg-bg hover:text-ink"
                 }`}
               >
-                {tab.label}
+                {sol.label}
               </button>
             );
           })}
@@ -67,33 +67,29 @@ export default function LandingShowcase() {
             <span className="chip chip-green text-[11px] font-semibold">{current.status}</span>
           </div>
 
-          {active === "hoje" && (
-            <div key="hoje" className="kb-card-enter grid gap-4 md:grid-cols-[1.08fr_0.92fr]">
+          {active === "sites" && (
+            <div key="sites" className="kb-card-enter grid gap-4 md:grid-cols-[1.05fr_0.95fr]">
               <div className="flex flex-col gap-3">
                 <div className="rounded-xl border border-line bg-bg p-3.5">
                   <small className="block text-[11px] font-semibold uppercase tracking-wider text-mute">
-                    Resumo da manhã
+                    Objetivo
                   </small>
                   <p className="m-0 mt-1 text-sm font-medium text-ink">
-                    3 reuniões confirmadas · 2 blocos livres de 90 min para foco profundo.
+                    Apresentar sua oferta com clareza logo na primeira tela e converter visitantes em conversas qualificadas.
                   </p>
                 </div>
                 <div className="rounded-xl border border-line bg-bg p-3.5">
                   <small className="block text-[11px] font-semibold uppercase tracking-wider text-mute">
-                    Próximo compromisso
+                    O que entregamos
                   </small>
-                  <div className="mt-1 flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-ink">Alinhamento semanal · Projeto KES</span>
-                    <span className="chip chip-blue text-[11px] tabular-nums">10:30</span>
-                  </div>
+                  <p className="m-0 mt-1 text-xs leading-relaxed text-mute">
+                    Design responsivo, carregamento ultrarrápido, SEO técnico configurado, domínio próprio e formulários integrados.
+                  </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <span className="rounded-xl border border-line-strong bg-card px-3 py-1.5 text-xs font-semibold text-ink">
-                    ▶ Ouvir meu dia
-                  </span>
-                  <span className="rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-white">
-                    Foco 25 min
-                  </span>
+                  <span className="chip chip-blue text-[11px]">Next.js / React</span>
+                  <span className="chip chip-slate text-[11px]">SEO técnico</span>
+                  <span className="chip chip-green text-[11px]">Mobile-first</span>
                 </div>
               </div>
 
@@ -112,112 +108,112 @@ export default function LandingShowcase() {
                     style={{ background: "linear-gradient(135deg, #0B1220, #1D4ED8)" }}
                   >
                     <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-blue-200">
-                      COCKPIT EXECUTIVO
+                      SUA MARCA EM DESTAQUE
                     </span>
                     <strong className="font-display text-lg leading-tight tracking-tight">
-                      Tudo o que exige sua atenção, sem ruído.
+                      Presença digital clara, rápida e pronta para gerar negócios.
                     </strong>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[#0B1220]">
-                        2 e-mails críticos
-                      </span>
-                      <span className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white">
-                        4 entregas hoje
-                      </span>
-                    </div>
+                    <span className="w-fit rounded-full bg-white px-3.5 py-1 text-[11px] font-bold text-[#0B1220]">
+                      Falar com a equipe →
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {active === "emails" && (
-            <div key="emails" className="kb-card-enter flex flex-col gap-3.5">
+          {active === "sistemas" && (
+            <div key="sistemas" className="kb-card-enter flex flex-col gap-3.5">
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                <div className="rounded-2xl p-3" style={{ background: "var(--k-acao)", color: "var(--kt-acao)" }}>
-                  <div className="font-display text-2xl font-bold leading-none tabular-nums">2</div>
-                  <div className="mt-1 text-xs font-semibold">Ação · 1</div>
+                <div className="rounded-2xl border border-line bg-bg p-3">
+                  <div className="text-[11px] font-semibold uppercase text-mute">Perfis RBAC</div>
+                  <div className="mt-1 font-display text-2xl font-bold text-ink">100%</div>
+                  <div className="text-[11px] text-mute">Acesso por tela</div>
                 </div>
-                <div className="rounded-2xl p-3" style={{ background: "var(--k-financeiro)", color: "var(--kt-financeiro)" }}>
-                  <div className="font-display text-2xl font-bold leading-none tabular-nums">1</div>
-                  <div className="mt-1 text-xs font-semibold">Financeiro · 2</div>
+                <div className="rounded-2xl border border-line bg-bg p-3">
+                  <div className="text-[11px] font-semibold uppercase text-mute">Dashboards</div>
+                  <div className="mt-1 font-display text-2xl font-bold text-primary-ink">Ao vivo</div>
+                  <div className="text-[11px] text-mute">KPIs operacionais</div>
                 </div>
-                <div className="rounded-2xl p-3" style={{ background: "var(--k-trabalho)", color: "var(--kt-trabalho)" }}>
-                  <div className="font-display text-2xl font-bold leading-none tabular-nums">4</div>
-                  <div className="mt-1 text-xs font-semibold">Trabalho · 4</div>
+                <div className="rounded-2xl border border-line bg-bg p-3">
+                  <div className="text-[11px] font-semibold uppercase text-mute">Banco SQL</div>
+                  <div className="mt-1 font-display text-2xl font-bold text-ink">Cloud</div>
+                  <div className="text-[11px] text-mute">Escalável e seguro</div>
                 </div>
-                <div className="rounded-2xl p-3" style={{ background: "#C4B5FD", color: "#1E103C" }}>
-                  <div className="font-display text-2xl font-bold leading-none tabular-nums">3</div>
-                  <div className="mt-1 text-xs font-semibold">Projeto KES · 8</div>
+                <div className="rounded-2xl border border-line bg-bg p-3">
+                  <div className="text-[11px] font-semibold uppercase text-mute">Case próprio</div>
+                  <div className="mt-1 font-display text-2xl font-bold text-primary-ink">MY-VIEW</div>
+                  <div className="text-[11px] text-mute">Cockpit executivo</div>
                 </div>
               </div>
               <div className="rounded-xl border border-line bg-bg p-3.5 text-sm text-mute">
-                <strong className="text-ink">Triagem por atalhos:</strong> arquive, agende no Google Agenda, transforme em tarefa no ClickUp ou gere rascunho com IA em um clique.
+                <strong className="text-ink">Sistemas construídos para a sua regra de negócio:</strong> portais de clientes, painéis administrativos, controle de entregas e gestão interna sem depender de planilhas soltas.
               </div>
             </div>
           )}
 
-          {active === "newsletters" && (
-            <div key="newsletters" className="kb-card-enter grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-bg p-4">
-                <div className="flex items-center justify-between">
-                  <span className="chip chip-blue text-[11px]">IA</span>
-                  <span className="font-mono text-[11px] text-mute">Hoje · 09:07</span>
+          {active === "automacao" && (
+            <div key="automacao" className="kb-card-enter flex flex-col gap-3">
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <div className="rounded-xl border border-line bg-bg p-3.5">
+                  <span className="chip chip-blue text-[10px]">1 · Captura</span>
+                  <div className="mt-2 font-display text-sm font-bold text-ink">E-mail, formulário ou webhook</div>
+                  <p className="m-0 mt-1 text-xs text-mute">Entrada automática sem copiar e colar manualmente.</p>
                 </div>
-                <div className="font-display text-sm font-bold text-ink">Resumo Diário de Notícias de IA</div>
-                <div className="flex gap-2">
-                  <span className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-white">🔊 Ouvir completo</span>
-                  <span className="rounded-lg border border-line bg-card px-2.5 py-1 text-[11px] font-semibold text-ink">✨ Resumo 30s</span>
+                <div className="rounded-xl border border-primary/30 bg-primary-soft/50 p-3.5">
+                  <span className="chip chip-primary text-[10px]">2 · Inteligência IA</span>
+                  <div className="mt-2 font-display text-sm font-bold text-ink">Classifica, resume e prioriza</div>
+                  <p className="m-0 mt-1 text-xs text-mute">Triagem por categoria, rascunhos e briefings em áudio.</p>
                 </div>
-              </div>
-              <div className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-bg p-4">
-                <div className="flex items-center justify-between">
-                  <span className="chip chip-violet text-[11px]">Geo Político</span>
-                  <span className="font-mono text-[11px] text-mute">Hoje · 09:24</span>
-                </div>
-                <div className="font-display text-sm font-bold text-ink">Resumo Geo Político</div>
-                <div className="flex gap-2">
-                  <span className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-white">🔊 Ouvir completo</span>
-                  <span className="rounded-lg border border-line bg-card px-2.5 py-1 text-[11px] font-semibold text-ink">✨ Resumo 30s</span>
+                <div className="rounded-xl border border-line bg-bg p-3.5">
+                  <span className="chip chip-green text-[10px]">3 · Ação</span>
+                  <div className="mt-2 font-display text-sm font-bold text-ink">Tarefa, agenda ou alerta</div>
+                  <p className="m-0 mt-1 text-xs text-mute">Disparo direto no ClickUp, CRM, Agenda ou painel.</p>
                 </div>
               </div>
             </div>
           )}
 
-          {active === "clickup" && (
-            <div key="clickup" className="kb-card-enter flex flex-col gap-2.5">
-              {[
-                { title: "Validar matriz de governança digital", tag: "Hoje", tone: "chip-red" },
-                { title: "Revisar status report semanal do cliente", tag: "Em andamento", tone: "chip-blue" },
-                { title: "Publicar aprendizados consolidados da semana", tag: "Concluído", tone: "chip-green" },
-              ].map((t) => (
-                <div key={t.title} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-bg px-3.5 py-2.5">
-                  <span className="text-sm font-medium text-ink">{t.title}</span>
-                  <span className={`chip ${t.tone} text-[11px]`}>{t.tag}</span>
+          {active === "governanca" && (
+            <div key="governanca" className="kb-card-enter flex flex-col gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-line bg-bg p-4">
+                  <span className="chip chip-violet text-[10px]">Base de Conhecimento</span>
+                  <div className="mt-2 font-display text-sm font-bold text-ink">Decisões e aprendizados vivos</div>
+                  <p className="m-0 mt-1 text-xs leading-relaxed text-mute">
+                    Estruturação semanal de riscos, contornos e lições aprendidas por projeto com criptografia AES-256.
+                  </p>
                 </div>
-              ))}
+                <div className="rounded-xl border border-line bg-bg p-4">
+                  <span className="chip chip-blue text-[10px]">Ritos & Indicadores</span>
+                  <div className="mt-2 font-display text-sm font-bold text-ink">Visibilidade para liderança</div>
+                  <p className="m-0 mt-1 text-xs leading-relaxed text-mute">
+                    Frameworks de governança digital, status reports padronizados e métricas claras de entrega.
+                  </p>
+                </div>
+              </div>
             </div>
           )}
 
-          {active === "conhecimento" && (
-            <div key="conhecimento" className="kb-card-enter flex flex-col gap-3">
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-xl border border-line bg-bg p-3">
-                  <div className="text-[11px] font-semibold uppercase text-mute">Registros</div>
-                  <div className="mt-1 font-display text-2xl font-bold tabular-nums text-ink">7</div>
-                </div>
-                <div className="rounded-xl border border-line bg-bg p-3">
-                  <div className="text-[11px] font-semibold uppercase text-mute">Impacto alto</div>
-                  <div className="mt-1 font-display text-2xl font-bold tabular-nums" style={{ color: "var(--red-fg)" }}>3</div>
-                </div>
-                <div className="rounded-xl border border-line bg-bg p-3">
-                  <div className="text-[11px] font-semibold uppercase text-mute">Top lições</div>
-                  <div className="mt-1 font-display text-2xl font-bold tabular-nums text-primary-ink">3</div>
-                </div>
+          {active === "integracoes" && (
+            <div key="integracoes" className="kb-card-enter flex flex-col gap-3">
+              <div className="flex flex-wrap gap-2 rounded-xl border border-line bg-bg p-4">
+                {[
+                  "Google Workspace (Gmail, Agenda, Drive)",
+                  "ClickUp & Gestão de Tarefas",
+                  "GitHub Actions & CI/CD",
+                  "Modelos de IA (Claude / OpenAI)",
+                  "APIs REST & Webhooks",
+                  "PostgreSQL / Neon Cloud",
+                ].map((item) => (
+                  <span key={item} className="rounded-full border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink">
+                    {item}
+                  </span>
+                ))}
               </div>
-              <div className="rounded-xl border border-primary/25 bg-primary-soft/50 p-3.5 text-xs leading-relaxed text-ink">
-                <strong className="text-primary-ink">Lição #1:</strong> Decisões, riscos e contornos práticos consolidados semanalmente com busca instantânea e criptografia AES-256.
-              </div>
+              <p className="m-0 text-xs text-mute">
+                Conectamos as ferramentas que sua empresa já utiliza com autenticação OAuth 2.0, tokens cifrados e monitoramento contínuo.
+              </p>
             </div>
           )}
         </div>
