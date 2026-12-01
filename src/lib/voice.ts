@@ -126,25 +126,43 @@ export function stopSpeaking(): void {
 export function cleanTextForSpeech(text: string): string {
   return text
     .replace(/```[\s\S]*?```/g, " ")
-    .replace(/[#*_`~>•]/g, " ")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/https?:\/\/\S+/g, " ")
+    .replace(/\p{Extended_Pictographic}/gu, " ")
+    .replace(/&/g, " e ")
+    .replace(/[#*_`~>•<>|]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-// Splits text so the first chunk is short (fast start) and subsequent chunks are grouped for smooth playback.
+function splitLongPiece(piece: string, maxLen: number): string[] {
+  if (piece.length <= maxLen) return [piece];
+  const out: string[] = [];
+  let rest = piece;
+  while (rest.length > maxLen) {
+    let cut = rest.lastIndexOf(", ", maxLen);
+    if (cut < maxLen * 0.4) cut = rest.lastIndexOf(" ", maxLen);
+    if (cut < maxLen * 0.3) cut = maxLen;
+    out.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).replace(/^,\s*/, "").trim();
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
+// Splits text so the first chunk is short (fast start) and subsequent chunks stay under 450 chars for reliable Neural TTS.
 function splitSpeechChunks(text: string): string[] {
-  const sentences = text
+  const rawSentences = text
     .split(/(?<=[.!?;:])\s+/)
     .map((s) => s.trim())
     .filter(Boolean);
-  if (sentences.length <= 1) return [text.slice(0, 2500)];
+  const sentences = rawSentences.flatMap((s) => splitLongPiece(s, 420));
+  if (sentences.length <= 1) return splitLongPiece(text, 420);
 
   const chunks: string[] = [];
   let current = "";
   for (const s of sentences) {
-    const targetMax = chunks.length === 0 ? 150 : 340;
+    const targetMax = chunks.length === 0 ? 160 : 420;
     if (!current) {
       current = s;
     } else if (current.length + 1 + s.length <= targetMax) {
@@ -174,20 +192,30 @@ function fetchTtsBlob(chunk: string): Promise<Blob | null> {
 
   const p = (async () => {
     try {
-      const res = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: chunk }),
-      });
-      if (res.status === 200 && res.headers.get("content-type")?.includes("audio")) {
-        const blob = await res.blob();
-        if (blob.size > 0) {
-          rememberAudio(chunk, blob);
-          return blob;
+      const delays = [0, 350, 900];
+      for (let attempt = 0; attempt < delays.length; attempt++) {
+        if (delays[attempt] > 0) {
+          await new Promise((r) => setTimeout(r, delays[attempt]));
+        }
+        try {
+          const res = await fetch("/api/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: chunk }),
+          });
+          if (res.status === 200 && res.headers.get("content-type")?.includes("audio")) {
+            const blob = await res.blob();
+            if (blob.size > 0) {
+              rememberAudio(chunk, blob);
+              return blob;
+            }
+          }
+          // 401/400 won't succeed on retry
+          if (res.status === 400 || res.status === 401) return null;
+        } catch {
+          // retry on transient network error
         }
       }
-      return null;
-    } catch {
       return null;
     } finally {
       inflightCache.delete(chunk);
@@ -325,9 +353,23 @@ export function speakPtBr(
       }
 
       if (!blob) {
-        const remaining = chunks.slice(i).join(" ");
-        speakBrowser(remaining, seq, opts);
-        return;
+        // If chunk 0 itself failed completely (TTS unavailable), fall back to browser speech.
+        if (i === 0) {
+          const remaining = chunks.slice(i).join(" ");
+          speakBrowser(remaining, seq, opts);
+          return;
+        }
+        // Mid-newsletter: try splitting this chunk into smaller pieces with Neural TTS so we keep the same natural voice!
+        const subPieces = splitLongPiece(chunks[i], 180);
+        for (const sub of subPieces) {
+          if (seq !== speechSeq) return;
+          const subBlob = await fetchTtsBlob(sub);
+          if (seq !== speechSeq) return;
+          if (subBlob) {
+            await playBlob(subBlob, seq);
+          }
+        }
+        continue;
       }
 
       if (i === 0) {
@@ -336,7 +378,7 @@ export function speakPtBr(
       }
       const played = await playBlob(blob, seq);
       if (seq !== speechSeq) return;
-      if (!played) {
+      if (!played && i === 0) {
         const remaining = chunks.slice(i).join(" ");
         speakBrowser(remaining, seq, opts);
         return;

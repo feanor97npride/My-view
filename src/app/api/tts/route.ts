@@ -3,8 +3,20 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getUserGoogleTtsKey } from "@/lib/prefs";
 
+// Sanitize text for Edge TTS SSML so emojis, XML chars (<, >, &) or control chars never break synthesis mid-newsletter.
+function sanitizeForTts(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/\p{Extended_Pictographic}/gu, " ")
+    .replace(/&/g, " e ")
+    .replace(/[<>]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 2500);
+}
+
 async function createEdgeTtsStream(text: string, voiceName: string): Promise<ReadableStream<Uint8Array> | null> {
-  const tts = new MsEdgeTTS({ connectionTimeoutMs: 3500, synthesisTimeoutMs: 9000 });
+  const tts = new MsEdgeTTS({ connectionTimeoutMs: 5000, synthesisTimeoutMs: 12000 });
   await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
   const { audioStream } = tts.toStream(text, { rate: "+6%" });
   const iterator = audioStream[Symbol.asyncIterator]();
@@ -51,7 +63,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Requisição inválida." }, { status: 400 });
   }
 
-  const text = typeof body.text === "string" ? body.text.trim().slice(0, 2500) : "";
+  const text = typeof body.text === "string" ? sanitizeForTts(body.text) : "";
   if (!text) {
     return NextResponse.json({ error: "Texto vazio." }, { status: 400 });
   }
@@ -68,7 +80,7 @@ export async function POST(req: Request) {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(9000),
           body: JSON.stringify({
             input: { text },
             voice: { languageCode: "pt-BR", name: gVoice },
@@ -91,22 +103,29 @@ export async function POST(req: Request) {
     }
   }
 
-  try {
-    const edgeVoice =
-      body.voice === "pt-BR-AntonioNeural" ? "pt-BR-AntonioNeural" : "pt-BR-FranciscaNeural";
-    const stream = await createEdgeTtsStream(text, edgeVoice);
-    if (!stream) {
-      return new NextResponse(null, { status: 204 });
+  const edgeVoice =
+    body.voice === "pt-BR-AntonioNeural" ? "pt-BR-AntonioNeural" : "pt-BR-FranciscaNeural";
+
+  // Retry once on transient Edge TTS WebSocket drops so mid-newsletter chunks never fall back to robotic browser voices.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const stream = await createEdgeTtsStream(text, edgeVoice);
+      if (stream) {
+        return new NextResponse(stream, {
+          status: 200,
+          headers: {
+            "Content-Type": "audio/mpeg",
+            "Cache-Control": "private, max-age=300",
+          },
+        });
+      }
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 300));
+        continue;
+      }
     }
-    return new NextResponse(stream, {
-      status: 200,
-      headers: {
-        "Content-Type": "audio/mpeg",
-        "Cache-Control": "private, max-age=300",
-      },
-    });
-  } catch {
-    // 204 triggers automatic browser speechSynthesis fallback
-    return new NextResponse(null, { status: 204 });
   }
+
+  return new NextResponse(null, { status: 204 });
 }
