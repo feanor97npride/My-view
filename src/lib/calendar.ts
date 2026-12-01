@@ -12,6 +12,8 @@ export type CalEvent = {
   start: Date;
   end: Date;
   allDay: boolean;
+  startDate?: string; // YYYY-MM-DD for all-day events (timezone-independent)
+  endDate?: string;   // exclusive YYYY-MM-DD for all-day events
   link: string | null; // opens the event in Google Calendar
 };
 
@@ -48,15 +50,46 @@ export function dayWindow(now: Date, tz: string): { start: Date; end: Date } {
 
 export function toEvent(e: GEvent, calendar: string): CalEvent {
   const allDay = !e.start.dateTime;
+  if (allDay) {
+    const startDate = e.start.date ?? "";
+    const endDate = e.end.date ?? startDate;
+    return {
+      id: e.id,
+      title: e.summary ?? "(sem título)",
+      calendar,
+      // Anchor all-day Date at 12:00 UTC so formatting in any timezone (UTC-11..UTC+11) keeps the exact calendar date.
+      start: startDate ? new Date(`${startDate}T12:00:00Z`) : new Date(0),
+      end: endDate ? new Date(`${endDate}T12:00:00Z`) : new Date(0),
+      allDay: true,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      link: e.htmlLink ?? null,
+    };
+  }
   return {
     id: e.id,
     title: e.summary ?? "(sem título)",
     calendar,
-    start: new Date(e.start.dateTime ?? e.start.date ?? 0),
-    end: new Date(e.end.dateTime ?? e.end.date ?? 0),
-    allDay,
+    start: new Date(e.start.dateTime ?? 0),
+    end: new Date(e.end.dateTime ?? 0),
+    allDay: false,
     link: e.htmlLink ?? null,
   };
+}
+
+/**
+ * Timezone-safe check for whether a calendar event occurs on `dayKey` (`YYYY-MM-DD`) in `tz`.
+ * Handles single-day and multi-day all-day events without UTC-midnight off-by-one shifts.
+ */
+export function eventOccursOnDay(e: CalEvent, dayKey: string, tz: string): boolean {
+  if (e.allDay) {
+    const startKey = e.startDate ?? e.start.toISOString().slice(0, 10);
+    const endKey = e.endDate ?? e.end.toISOString().slice(0, 10);
+    if (!startKey) return false;
+    if (!endKey || endKey <= startKey) return dayKey === startKey;
+    return dayKey >= startKey && dayKey < endKey;
+  }
+  return e.start.toLocaleDateString("en-CA", { timeZone: tz }) === dayKey;
 }
 
 const isCalendarQuota = (status: number, body: string) =>
@@ -135,6 +168,9 @@ async function fetchTimeline(token: string, nowIso: string, days: number, select
   const tz = items.find((c) => c.primary)?.timeZone ?? "UTC";
   const start = dayWindow(now, tz).start;
   const end = dayWindow(new Date(now.getTime() + (days - 1) * 86_400_000), tz).end;
+  const windowDayKeys = Array.from({ length: days }, (_, i) =>
+    new Date(now.getTime() + i * 86_400_000).toLocaleDateString("en-CA", { timeZone: tz }),
+  );
   const q = `singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(start.toISOString())}&timeMax=${encodeURIComponent(end.toISOString())}`;
   // shortcut: a calendar that fails is skipped silently, so one bad calendar does not blank the whole day
   const lists = await Promise.all(
@@ -144,7 +180,11 @@ async function fetchTimeline(token: string, nowIso: string, days: number, select
         .catch(() => []),
     ),
   );
-  const events = lists.flat().sort((a, b) => a.start.getTime() - b.start.getTime());
+  // Google Calendar returns all-day events using UTC midnight overlap, which can include tomorrow's all-day event in UTC-3.
+  const events = lists
+    .flat()
+    .filter((e) => !e.allDay || windowDayKeys.some((dk) => eventOccursOnDay(e, dk, tz)))
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
   return {
     tz,
     events: events.map((e) => ({ ...e, start: e.start.toISOString(), end: e.end.toISOString() })),
@@ -157,7 +197,7 @@ const cachedTimeline = unstable_cache(
     void selectedKey;
     return fetchTimeline(token, nowIso, days, selected, userEmail);
   },
-  ["calendar-timeline"],
+  ["calendar-timeline-v2"],
   { revalidate: 180, tags: ["calendar"] },
 );
 

@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import Reconnect from "@/components/reconnect";
 import RetryNotice from "@/components/retry-notice";
-import { busyHours, timeline } from "@/lib/calendar";
+import { busyHours, eventOccursOnDay, timeline } from "@/lib/calendar";
 import { openTasks } from "@/lib/clickup";
 import { getPlanPrefs, getSelectedCalendars } from "@/lib/prefs";
 import { DEFAULT_PLAN } from "@/lib/task-dates";
@@ -53,7 +53,7 @@ export default async function Semana() {
   const perDay: WeekDay[] = days.map((d) => {
     const k = key(d);
     const shortEn = d.toLocaleDateString("en-US", { weekday: "short", timeZone: tz });
-    const dayEvents = events.filter((e) => key(e.start) === k);
+    const dayEvents = events.filter((e) => eventOccursOnDay(e, k, tz));
     const dayTasks = taskList.filter((t) => t.due && key(t.due) === k);
     const busy = busyHours(dayEvents);
     return {

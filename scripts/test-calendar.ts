@@ -1,6 +1,6 @@
 // Run: node --experimental-strip-types --no-warnings scripts/test-calendar.ts
 import assert from "node:assert/strict";
-import { busyHours, dayWindow, pickCalendars, toEvent } from "../src/lib/calendar.ts";
+import { busyHours, dayWindow, eventOccursOnDay, pickCalendars, toEvent } from "../src/lib/calendar.ts";
 
 // Sao Paulo (UTC-3, no DST): 12:00 local on 16 Nov = 15:00Z
 let w = dayWindow(new Date("2026-11-16T15:00:00Z"), "America/Sao_Paulo");
@@ -19,9 +19,24 @@ assert.equal(timed.title, "Reunião");
 const allDay = toEvent({ id: "b", start: { date: "2026-11-16" }, end: { date: "2026-11-17" } }, "Pessoal");
 assert.equal(allDay.allDay, true);
 assert.equal(allDay.title, "(sem título)");
+assert.equal(allDay.startDate, "2026-11-16");
+assert.equal(allDay.endDate, "2026-11-17");
+
+// All-day events in America/Sao_Paulo (UTC-3) must NOT shift to the previous day
+assert.equal(eventOccursOnDay(allDay, "2026-11-15", "America/Sao_Paulo"), false);
+assert.equal(eventOccursOnDay(allDay, "2026-11-16", "America/Sao_Paulo"), true);
+assert.equal(eventOccursOnDay(allDay, "2026-11-17", "America/Sao_Paulo"), false);
+
+// Multi-day all-day event (exclusive end date 2026-12-08 covers 05, 06, 07)
+const multiDay = toEvent({ id: "m", summary: "Viagem", start: { date: "2026-12-05" }, end: { date: "2026-12-08" } }, "Pessoal");
+assert.equal(eventOccursOnDay(multiDay, "2026-12-04", "America/Sao_Paulo"), false);
+assert.equal(eventOccursOnDay(multiDay, "2026-12-05", "America/Sao_Paulo"), true);
+assert.equal(eventOccursOnDay(multiDay, "2026-12-06", "America/Sao_Paulo"), true);
+assert.equal(eventOccursOnDay(multiDay, "2026-12-07", "America/Sao_Paulo"), true);
+assert.equal(eventOccursOnDay(multiDay, "2026-12-08", "America/Sao_Paulo"), false);
 
 // busyHours counts overlaps once: 10-12 + 11-13 + 14-15 = 3h + 1h = 4h
-const ev = (s: string, e: string, allDay = false) => ({ id: s, title: "x", calendar: "c", start: new Date(s), end: new Date(e), allDay });
+const ev = (s: string, e: string, allDay = false) => ({ id: s, title: "x", calendar: "c", start: new Date(s), end: new Date(e), allDay, link: null });
 assert.equal(busyHours([ev("2026-11-16T10:00:00Z", "2026-11-16T12:00:00Z"), ev("2026-11-16T11:00:00Z", "2026-11-16T13:00:00Z"), ev("2026-11-16T14:00:00Z", "2026-11-16T15:00:00Z")]), 4);
 assert.equal(busyHours([ev("2026-11-16T00:00:00Z", "2026-11-17T00:00:00Z", true)]), 0); // all-day does not count
 assert.equal(busyHours([]), 0);
