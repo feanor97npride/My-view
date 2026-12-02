@@ -223,6 +223,52 @@ export async function upcomingTimed(token: string, selected: string[] | null) {
     .map((e) => ({ id: e.id, title: e.title, start: e.start.toISOString(), end: e.end.toISOString() }));
 }
 
+export type RecurrenceFrequency = "none" | "daily" | "weekdays" | "weekly" | "biweekly" | "monthly" | "yearly";
+
+export type RecurrenceInput = {
+  frequency: RecurrenceFrequency;
+  byDays?: string[]; // ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+  endMode?: "never" | "until" | "count";
+  untilDate?: string; // YYYY-MM-DD
+  count?: number;
+};
+
+const VALID_BYDAYS = new Set(["MO", "TU", "WE", "TH", "FR", "SA", "SU"]);
+
+/**
+ * Builds an RFC 5545 RRULE array for Google Calendar API, or undefined when non-recurring.
+ */
+export function buildRecurrenceRule(input: RecurrenceInput | null | undefined, allDay = false): string[] | undefined {
+  if (!input || input.frequency === "none") return undefined;
+
+  const parts: string[] = [];
+  if (input.frequency === "daily") {
+    parts.push("FREQ=DAILY");
+  } else if (input.frequency === "weekdays") {
+    parts.push("FREQ=WEEKLY", "BYDAY=MO,TU,WE,TH,FR");
+  } else if (input.frequency === "weekly" || input.frequency === "biweekly") {
+    parts.push("FREQ=WEEKLY");
+    if (input.frequency === "biweekly") parts.push("INTERVAL=2");
+    const cleanDays = (input.byDays ?? []).filter((d) => VALID_BYDAYS.has(d));
+    if (cleanDays.length > 0) parts.push(`BYDAY=${cleanDays.join(",")}`);
+  } else if (input.frequency === "monthly") {
+    parts.push("FREQ=MONTHLY");
+  } else if (input.frequency === "yearly") {
+    parts.push("FREQ=YEARLY");
+  } else {
+    return undefined;
+  }
+
+  if (input.endMode === "until" && input.untilDate && /^\d{4}-\d{2}-\d{2}$/.test(input.untilDate)) {
+    const compact = input.untilDate.replace(/-/g, "");
+    parts.push(allDay ? `UNTIL=${compact}` : `UNTIL=${compact}T235959Z`);
+  } else if (input.endMode === "count" && Number.isFinite(input.count) && (input.count ?? 0) >= 1) {
+    parts.push(`COUNT=${Math.min(365, Math.max(1, Math.round(input.count!)))}`);
+  }
+
+  return [`RRULE:${parts.join(";")}`];
+}
+
 export async function createCalendarEvent(
   token: string,
   input: {
@@ -230,26 +276,32 @@ export async function createCalendarEvent(
     description?: string;
     startIso?: string;
     endIso?: string;
+    timeZone?: string;
     allDay?: boolean;
     startDate?: string; // YYYY-MM-DD
     endDate?: string;   // exclusive YYYY-MM-DD
     location?: string;
     attendees?: string[];
+    recurrence?: string[];
     calendarId?: string;
   },
 ): Promise<{ id: string; link: string | null }> {
   const cal = encodeURIComponent(input.calendarId ?? "primary");
+  const tz = input.timeZone?.trim() || "America/Sao_Paulo";
   const payload: Record<string, unknown> = {
     summary: input.title,
     description: input.description ?? "",
-    start: input.allDay ? { date: input.startDate } : { dateTime: input.startIso },
-    end: input.allDay ? { date: input.endDate } : { dateTime: input.endIso },
+    start: input.allDay ? { date: input.startDate } : { dateTime: input.startIso, timeZone: tz },
+    end: input.allDay ? { date: input.endDate } : { dateTime: input.endIso, timeZone: tz },
   };
   if (input.location?.trim()) {
     payload.location = input.location.trim();
   }
   if (input.attendees && input.attendees.length > 0) {
     payload.attendees = input.attendees.map((email) => ({ email }));
+  }
+  if (input.recurrence && input.recurrence.length > 0) {
+    payload.recurrence = input.recurrence;
   }
 
   const res = await fetch(`${API}/calendars/${cal}/events`, {

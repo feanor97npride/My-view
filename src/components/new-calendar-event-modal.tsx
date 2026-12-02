@@ -4,6 +4,25 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 type CalOption = { id: string; name: string; primary: boolean };
+type RecurrenceFrequency = "none" | "daily" | "weekdays" | "weekly" | "biweekly" | "monthly" | "yearly";
+type RecurrenceEndMode = "never" | "until" | "count";
+
+const WEEKDAYS = [
+  { code: "SU", label: "Dom" },
+  { code: "MO", label: "Seg" },
+  { code: "TU", label: "Ter" },
+  { code: "WE", label: "Qua" },
+  { code: "TH", label: "Qui" },
+  { code: "FR", label: "Sex" },
+  { code: "SA", label: "Sáb" },
+] as const;
+
+function weekdayCodeForDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  if (!y || !m || !d) return "MO";
+  const idx = new Date(y, m - 1, d).getDay();
+  return WEEKDAYS[idx]?.code ?? "MO";
+}
 
 function todayLocalDate(): string {
   const d = new Date();
@@ -37,6 +56,11 @@ export default function NewCalendarEventModal() {
   const [endDate, setEndDate] = useState(todayLocalDate);
   const [startTime, setStartTime] = useState(nextRoundHour);
   const [durationMin, setDurationMin] = useState(60);
+  const [frequency, setFrequency] = useState<RecurrenceFrequency>("none");
+  const [byDays, setByDays] = useState<string[]>([]);
+  const [endMode, setEndMode] = useState<RecurrenceEndMode>("never");
+  const [untilDate, setUntilDate] = useState("");
+  const [count, setCount] = useState(12);
   const [location, setLocation] = useState("");
   const [attendeesRaw, setAttendeesRaw] = useState("");
   const [description, setDescription] = useState("");
@@ -57,6 +81,11 @@ export default function NewCalendarEventModal() {
       setEndDate(targetDate);
       setStartTime(nextRoundHour());
       setDurationMin(60);
+      setFrequency("none");
+      setByDays([weekdayCodeForDate(targetDate)]);
+      setEndMode("never");
+      setUntilDate("");
+      setCount(12);
       setLocation("");
       setAttendeesRaw("");
       setDescription("");
@@ -94,6 +123,15 @@ export default function NewCalendarEventModal() {
 
   if (!open) return null;
 
+  const toggleDay = (code: string) => {
+    setByDays((prev) => {
+      if (prev.includes(code)) {
+        return prev.length > 1 ? prev.filter((d) => d !== code) : prev;
+      }
+      return [...prev, code];
+    });
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || saving) return;
@@ -104,6 +142,17 @@ export default function NewCalendarEventModal() {
       .split(/[\s,;]+/)
       .map((s) => s.trim())
       .filter((s) => s.includes("@"));
+
+    const recurrence =
+      frequency === "none"
+        ? undefined
+        : {
+            frequency,
+            byDays: frequency === "weekly" || frequency === "biweekly" ? byDays : undefined,
+            endMode,
+            untilDate: endMode === "until" ? untilDate : undefined,
+            count: endMode === "count" ? count : undefined,
+          };
 
     try {
       let body: Record<string, unknown>;
@@ -116,6 +165,7 @@ export default function NewCalendarEventModal() {
           location: location.trim(),
           description: description.trim(),
           attendees,
+          recurrence,
           calendarId,
         };
       } else {
@@ -133,6 +183,7 @@ export default function NewCalendarEventModal() {
           location: location.trim(),
           description: description.trim(),
           attendees,
+          recurrence,
           calendarId,
         };
       }
@@ -188,7 +239,7 @@ export default function NewCalendarEventModal() {
         {createdLink ? (
           <div className="flex flex-col gap-4 py-2">
             <div className="chip-green rounded-2xl px-4 py-3 text-sm font-semibold">
-              ✓ Evento registrado na sua Google Agenda!
+              ✓ {frequency === "none" ? "Evento registrado" : "Agenda recorrente registrada"} na sua Google Agenda!
             </div>
             <div className="flex flex-wrap justify-end gap-2">
               {createdLink.startsWith("http") && (
@@ -238,7 +289,7 @@ export default function NewCalendarEventModal() {
                 maxLength={200}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ex: Reunião de alinhamento KES, Dentista, Foco..."
+                placeholder="Ex: Terapia, Reunião semanal KES, Academia..."
                 className="min-h-11 rounded-xl border border-line-strong bg-bg px-3.5 text-sm font-normal text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </label>
@@ -266,6 +317,7 @@ export default function NewCalendarEventModal() {
                     value={date}
                     onChange={(e) => {
                       setDate(e.target.value);
+                      setByDays([weekdayCodeForDate(e.target.value)]);
                       if (endDate < e.target.value) setEndDate(e.target.value);
                     }}
                     className="min-h-11 rounded-xl border border-line-strong bg-bg px-3 text-sm font-normal text-ink"
@@ -292,7 +344,10 @@ export default function NewCalendarEventModal() {
                       type="date"
                       required
                       value={date}
-                      onChange={(e) => setDate(e.target.value)}
+                      onChange={(e) => {
+                        setDate(e.target.value);
+                        setByDays([weekdayCodeForDate(e.target.value)]);
+                      }}
                       className="min-h-11 rounded-xl border border-line-strong bg-bg px-3 text-sm font-normal text-ink"
                     />
                   </label>
@@ -337,6 +392,111 @@ export default function NewCalendarEventModal() {
               </>
             )}
 
+            {/* Recorrência / Repetição */}
+            <div className="flex flex-col gap-3 rounded-2xl border border-line bg-bg/70 p-3.5">
+              <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
+                Repetição (agenda recorrente)
+                <select
+                  value={frequency}
+                  onChange={(e) => {
+                    const next = e.target.value as RecurrenceFrequency;
+                    setFrequency(next);
+                    if ((next === "weekly" || next === "biweekly") && byDays.length === 0) {
+                      setByDays([weekdayCodeForDate(date)]);
+                    }
+                  }}
+                  className="min-h-10 rounded-xl border border-line-strong bg-card px-3 text-sm font-normal text-ink"
+                >
+                  <option value="none">Não repetir (evento único)</option>
+                  <option value="daily">Todos os dias</option>
+                  <option value="weekdays">Dias úteis (Seg a Sex)</option>
+                  <option value="weekly">Toda semana (ex.: Terapia)</option>
+                  <option value="biweekly">A cada 2 semanas (quinzenal)</option>
+                  <option value="monthly">Todo mês</option>
+                  <option value="yearly">Todo ano</option>
+                </select>
+              </label>
+
+              {(frequency === "weekly" || frequency === "biweekly") && (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-semibold text-mute">Repetir nos dias:</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WEEKDAYS.map((wd) => {
+                      const active = byDays.includes(wd.code);
+                      return (
+                        <button
+                          key={wd.code}
+                          type="button"
+                          onClick={() => toggleDay(wd.code)}
+                          aria-pressed={active}
+                          className={`spring-btn cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            active
+                              ? "border-primary bg-primary text-white"
+                              : "border-line bg-card text-mute hover:text-ink"
+                          }`}
+                        >
+                          {wd.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {frequency !== "none" && (
+                <div className="flex flex-col gap-2 border-t border-line/70 pt-2.5">
+                  <span className="text-[11px] font-semibold text-mute">Término da repetição:</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: "never", label: "Sem data fim" },
+                      { id: "until", label: "Até uma data" },
+                      { id: "count", label: "Nº de sessões" },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setEndMode(m.id as RecurrenceEndMode)}
+                        className={`spring-btn cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          endMode === m.id
+                            ? "border-primary bg-primary-soft text-primary-ink"
+                            : "border-line bg-card text-mute hover:text-ink"
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {endMode === "until" && (
+                    <input
+                      type="date"
+                      required
+                      min={date}
+                      value={untilDate}
+                      onChange={(e) => setUntilDate(e.target.value)}
+                      aria-label="Data limite da repetição"
+                      className="min-h-10 rounded-xl border border-line-strong bg-card px-3 text-sm text-ink"
+                    />
+                  )}
+
+                  {endMode === "count" && (
+                    <label className="flex items-center gap-2 text-xs text-mute">
+                      <span>Repetir por</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={count}
+                        onChange={(e) => setCount(Math.max(1, Math.min(365, Number(e.target.value) || 1)))}
+                        className="min-h-9 w-20 rounded-xl border border-line-strong bg-card px-2.5 text-center text-sm font-semibold text-ink tabular-nums"
+                      />
+                      <span>ocorrências</span>
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+
             {calendars.length > 1 && (
               <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
                 Agenda
@@ -362,12 +522,12 @@ export default function NewCalendarEventModal() {
                   maxLength={300}
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder="Ex: Google Meet, Escritório..."
+                  placeholder="Ex: Google Meet, Consultório..."
                   className="min-h-10 rounded-xl border border-line-strong bg-bg px-3 text-sm font-normal text-ink"
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                Convidados <span className="font-normal text-mute">(e-mails separados por vírgula)</span>
+                Convidados <span className="font-normal text-mute">(e-mails)</span>
                 <input
                   type="text"
                   value={attendeesRaw}
@@ -400,10 +560,10 @@ export default function NewCalendarEventModal() {
               </button>
               <button
                 type="submit"
-                disabled={saving || !title.trim()}
+                disabled={saving || !title.trim() || (frequency !== "none" && endMode === "until" && !untilDate)}
                 className="btn btn-primary spring-btn min-h-10 px-5 text-xs disabled:opacity-60"
               >
-                {saving ? "Salvando…" : "Registrar na Agenda"}
+                {saving ? "Salvando…" : frequency === "none" ? "Registrar na Agenda" : "Criar agenda recorrente"}
               </button>
             </div>
           </form>

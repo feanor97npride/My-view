@@ -1,6 +1,6 @@
 // Run: node --experimental-strip-types --no-warnings scripts/test-calendar.ts
 import assert from "node:assert/strict";
-import { busyHours, dayWindow, eventOccursOnDay, pickCalendars, toEvent } from "../src/lib/calendar.ts";
+import { buildRecurrenceRule, busyHours, dayWindow, eventOccursOnDay, pickCalendars, toEvent } from "../src/lib/calendar.ts";
 
 // Sao Paulo (UTC-3, no DST): 12:00 local on 16 Nov = 15:00Z
 let w = dayWindow(new Date("2026-11-16T15:00:00Z"), "America/Sao_Paulo");
@@ -52,5 +52,25 @@ assert.deepEqual(pickCalendars(cals, ["gone"]), cals); // saved id no longer exi
 const linked = toEvent({ id: "c", start: { dateTime: "2026-11-16T10:00:00-03:00" }, end: { dateTime: "2026-11-16T11:00:00-03:00" }, htmlLink: "https://www.google.com/calendar/event?eid=abc" }, "X");
 assert.equal(linked.link, "https://www.google.com/calendar/event?eid=abc");
 assert.equal(timed.link, null);
+
+// buildRecurrenceRule: RFC 5545 RRULE generation for recurring events
+assert.equal(buildRecurrenceRule(null), undefined);
+assert.equal(buildRecurrenceRule({ frequency: "none" }), undefined);
+assert.deepEqual(buildRecurrenceRule({ frequency: "weekly", byDays: ["TH"] }), ["RRULE:FREQ=WEEKLY;BYDAY=TH"]);
+assert.deepEqual(
+  buildRecurrenceRule({ frequency: "biweekly", byDays: ["TU", "TH", "INVALID"], endMode: "count", count: 10 }),
+  ["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;COUNT=10"],
+);
+assert.deepEqual(
+  buildRecurrenceRule({ frequency: "weekdays", endMode: "until", untilDate: "2026-12-31" }, false),
+  ["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=20261231T235959Z"],
+);
+assert.deepEqual(
+  buildRecurrenceRule({ frequency: "weekdays", endMode: "until", untilDate: "2026-12-31" }, true),
+  ["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=20261231"],
+);
+assert.deepEqual(buildRecurrenceRule({ frequency: "daily" }), ["RRULE:FREQ=DAILY"]);
+assert.deepEqual(buildRecurrenceRule({ frequency: "monthly" }), ["RRULE:FREQ=MONTHLY"]);
+assert.deepEqual(buildRecurrenceRule({ frequency: "yearly" }), ["RRULE:FREQ=YEARLY"]);
 
 console.log("calendar: ok");
