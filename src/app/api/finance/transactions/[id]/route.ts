@@ -38,6 +38,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     date?: string;
     status?: string;
     paymentMethod?: string;
+    isRecurring?: boolean;
     notes?: string;
   };
   try {
@@ -49,6 +50,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   const patch: UpdateTransactionPatch = {};
   if (body.type === "income" || body.type === "expense") patch.type = body.type;
   if (body.scope === "pf" || body.scope === "pj") patch.scope = body.scope;
+  if (typeof body.isRecurring === "boolean") patch.isRecurring = body.isRecurring;
   if (typeof body.title === "string") {
     const clean = body.title.trim().slice(0, 120);
     if (!clean) return NextResponse.json({ error: "Descrição não pode ficar vazia." }, { status: 400 });
@@ -91,7 +93,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   }
 }
 
-export async function DELETE(_req: Request, context: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: Request, context: { params: Promise<{ id: string }> }) {
   const guard = await requireFinanceUser();
   if (guard instanceof NextResponse) return guard;
 
@@ -100,12 +102,15 @@ export async function DELETE(_req: Request, context: { params: Promise<{ id: str
     return NextResponse.json({ error: "ID inválido" }, { status: 400 });
   }
 
+  const { searchParams } = new URL(req.url);
+  const deleteFuture = searchParams.get("series") === "future";
+
   try {
-    const deleted = await deleteFinanceTransaction(guard.email, id);
-    if (!deleted) {
+    const result = await deleteFinanceTransaction(guard.email, id, deleteFuture);
+    if (result.deletedCount === 0) {
       return NextResponse.json({ error: "Lançamento não encontrado" }, { status: 404 });
     }
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, deletedCount: result.deletedCount, deletedIds: result.deletedIds });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erro ao excluir lançamento" },

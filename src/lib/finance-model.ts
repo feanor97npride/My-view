@@ -13,6 +13,8 @@ export type FinanceTransaction = {
   date: string; // YYYY-MM-DD
   status: FinanceStatus;
   paymentMethod: PaymentMethod;
+  isRecurring: boolean;
+  recurrenceGroupId: string | null;
   notes: string;
   createdAt: string;
 };
@@ -213,6 +215,7 @@ export type MonthSummary = {
   expensePjCents: number;
   paidExpenseCents: number;
   pendingExpenseCents: number;
+  recurringExpenseCents: number;
   savingsRate: number | null;
   transactionCount: number;
   expenseByCategory: CategoryBreakdown[];
@@ -234,6 +237,7 @@ export function summarizeMonth(transactions: FinanceTransaction[], monthKey: str
   let expensePjCents = 0;
   let paidExpenseCents = 0;
   let pendingExpenseCents = 0;
+  let recurringExpenseCents = 0;
 
   const catTotals = new Map<string, { totalCents: number; count: number }>();
 
@@ -258,6 +262,7 @@ export function summarizeMonth(transactions: FinanceTransaction[], monthKey: str
       else expensePfCents += t.amountCents;
       if (t.status === "paid") paidExpenseCents += t.amountCents;
       else pendingExpenseCents += t.amountCents;
+      if (t.isRecurring) recurringExpenseCents += t.amountCents;
       const cur = catTotals.get(t.category) ?? { totalCents: 0, count: 0 };
       cur.totalCents += t.amountCents;
       cur.count += 1;
@@ -299,6 +304,7 @@ export function summarizeMonth(transactions: FinanceTransaction[], monthKey: str
     expensePjCents,
     paidExpenseCents,
     pendingExpenseCents,
+    recurringExpenseCents,
     savingsRate,
     transactionCount: monthTx.length,
     expenseByCategory,
@@ -351,6 +357,7 @@ export function buildCsvExport(transactions: FinanceTransaction[]): string {
     "Data",
     "Tipo",
     "Perfil",
+    "Recorrente",
     "Descrição",
     "Categoria",
     "Forma de Pagamento",
@@ -366,6 +373,7 @@ export function buildCsvExport(transactions: FinanceTransaction[]): string {
       t.date,
       t.type === "income" ? "Receita" : "Despesa",
       t.scope === "pj" ? "PJ" : "PF",
+      t.isRecurring ? "Sim" : "Não",
       t.title,
       getCategoryMeta(t.category, t.type).label,
       getPaymentMethodLabel(t.paymentMethod),

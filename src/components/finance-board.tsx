@@ -29,7 +29,7 @@ type Props = {
   initialError?: string | null;
 };
 
-type ListFilter = "all" | "income_pj" | "income_pf" | "income" | "expense" | "pending";
+type ListFilter = "all" | "income_pj" | "income_pf" | "income" | "expense" | "recurring" | "pending";
 
 function todayIsoInMonth(monthKey: string): string {
   const now = new Date();
@@ -71,6 +71,7 @@ export default function FinanceBoard({
   // Quick inline input state
   const [qType, setQType] = useState<FinanceType>("expense");
   const [qScope, setQScope] = useState<FinanceScope>("pf");
+  const [qRecurring, setQRecurring] = useState(false);
   const [qTitle, setQTitle] = useState("");
   const [qAmount, setQAmount] = useState("");
   const [qCategory, setQCategory] = useState("alimentacao");
@@ -86,6 +87,7 @@ export default function FinanceBoard({
   const [editingTx, setEditingTx] = useState<FinanceTransaction | null>(null);
   const [mType, setMType] = useState<FinanceType>("expense");
   const [mScope, setMScope] = useState<FinanceScope>("pf");
+  const [mRecurring, setMRecurring] = useState(false);
   const [mTitle, setMTitle] = useState("");
   const [mAmount, setMAmount] = useState("");
   const [mCategory, setMCategory] = useState("alimentacao");
@@ -155,11 +157,12 @@ export default function FinanceBoard({
       if (listFilter === "income" && t.type !== "income") return false;
       if (listFilter === "income_pj" && !(t.type === "income" && t.scope === "pj")) return false;
       if (listFilter === "income_pf" && !(t.type === "income" && t.scope === "pf")) return false;
+      if (listFilter === "recurring" && !t.isRecurring) return false;
       if (listFilter === "pending" && t.status !== "pending") return false;
       if (categoryFilter && t.category !== categoryFilter) return false;
       if (q) {
         const meta = getCategoryMeta(t.category, t.type);
-        const hay = `${t.title} ${t.scope} ${meta.label} ${t.notes} ${getPaymentMethodLabel(t.paymentMethod)}`.toLowerCase();
+        const hay = `${t.title} ${t.scope} ${t.isRecurring ? "recorrente fixa" : ""} ${meta.label} ${t.notes} ${getPaymentMethodLabel(t.paymentMethod)}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -200,6 +203,8 @@ export default function FinanceBoard({
         body: JSON.stringify({
           type: qType,
           scope: qScope,
+          isRecurring: qRecurring,
+          repeatMonths: qRecurring ? 12 : 1,
           title,
           amountCents: cents,
           category: qCategory,
@@ -215,10 +220,13 @@ export default function FinanceBoard({
       }
       setQTitle("");
       setQAmount("");
+      setQRecurring(false);
       notify(
-        qType === "income"
-          ? `Receita ${qScope.toUpperCase()} registrada!`
-          : `Despesa ${qScope.toUpperCase()} registrada!`,
+        qRecurring
+          ? `${qType === "income" ? "Receita" : "Despesa"} recorrente criada para os próximos 12 meses!`
+          : qType === "income"
+            ? `Receita ${qScope.toUpperCase()} registrada!`
+            : `Despesa ${qScope.toUpperCase()} registrada!`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao salvar lançamento");
@@ -232,6 +240,7 @@ export default function FinanceBoard({
     setEditingTx(null);
     setMType(defaultType);
     setMScope(scope);
+    setMRecurring(false);
     setMTitle("");
     setMAmount("");
     setMCategory(defaultType === "income" ? (scope === "pj" ? "freelance" : "salario") : "alimentacao");
@@ -248,6 +257,7 @@ export default function FinanceBoard({
     setEditingTx(tx);
     setMType(tx.type);
     setMScope(tx.scope);
+    setMRecurring(tx.isRecurring);
     setMTitle(tx.title);
     setMAmount((tx.amountCents / 100).toFixed(2).replace(".", ","));
     setMCategory(tx.category);
@@ -283,6 +293,7 @@ export default function FinanceBoard({
           body: JSON.stringify({
             type: mType,
             scope: mScope,
+            isRecurring: mRecurring,
             title,
             amountCents: cents,
             category: mCategory,
@@ -306,6 +317,7 @@ export default function FinanceBoard({
           body: JSON.stringify({
             type: mType,
             scope: mScope,
+            isRecurring: mRecurring,
             title,
             amountCents: cents,
             category: mCategory,
@@ -327,9 +339,11 @@ export default function FinanceBoard({
         }
         setModalOpen(false);
         notify(
-          createdList.length > 1
-            ? `${createdList.length} lançamentos criados com sucesso!`
-            : "Lançamento salvo!",
+          mRecurring && createdList.length > 1
+            ? `Recorrência mensal criada (${createdList.length} meses)!`
+            : createdList.length > 1
+              ? `${createdList.length} lançamentos criados com sucesso!`
+              : "Lançamento salvo!",
         );
       }
     } catch (err) {
@@ -361,18 +375,36 @@ export default function FinanceBoard({
   }
 
   async function handleDelete(tx: FinanceTransaction) {
-    if (!window.confirm(`Excluir "${tx.title}" (${formatCurrencyBRL(tx.amountCents)})?`)) return;
+    let deleteFuture = false;
+    if (tx.recurrenceGroupId) {
+      const confirmed = window.confirm(
+        `Excluir "${tx.title}" (${formatCurrencyBRL(tx.amountCents)})?\n\nClique em OK para excluir este lançamento.`,
+      );
+      if (!confirmed) return;
+      deleteFuture = window.confirm(
+        "Este lançamento faz parte de uma série recorrente.\n\nDeseja excluir também os meses futuros desta série?\n(OK = este e futuros · Cancelar = apenas este mês)",
+      );
+    } else {
+      if (!window.confirm(`Excluir "${tx.title}" (${formatCurrencyBRL(tx.amountCents)})?`)) return;
+    }
+
     setBusyId(tx.id);
     try {
-      const res = await fetch(`/api/finance/transactions/${encodeURIComponent(tx.id)}`, {
+      const qs = deleteFuture ? "?series=future" : "";
+      const res = await fetch(`/api/finance/transactions/${encodeURIComponent(tx.id)}${qs}`, {
         method: "DELETE",
       });
+      const data = (await res.json()) as { deletedIds?: string[]; deletedCount?: number; error?: string };
       if (!res.ok) {
-        const data = (await res.json()) as { error?: string };
         throw new Error(data.error ?? "Erro ao excluir");
       }
-      setTransactions((prev) => prev.filter((t) => t.id !== tx.id));
-      notify("Lançamento excluído.");
+      const removedSet = new Set(data.deletedIds ?? [tx.id]);
+      setTransactions((prev) => prev.filter((t) => !removedSet.has(t.id)));
+      notify(
+        (data.deletedCount ?? 1) > 1
+          ? `${data.deletedCount} lançamentos da série excluídos.`
+          : "Lançamento excluído.",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao excluir lançamento");
     } finally {
@@ -628,6 +660,7 @@ export default function FinanceBoard({
           <p className="mt-1.5 text-xs text-mute">
             Pago: <strong className="font-semibold text-ink">{formatCurrencyBRL(summary.paidExpenseCents)}</strong>
             {summary.pendingExpenseCents > 0 && ` · Pendente: ${formatCurrencyBRL(summary.pendingExpenseCents)}`}
+            {summary.recurringExpenseCents > 0 && ` · Fixas: ${formatCurrencyBRL(summary.recurringExpenseCents)}`}
           </p>
         </div>
 
@@ -830,6 +863,21 @@ export default function FinanceBoard({
             <p className="text-xs text-mute">Adicione uma movimentação manual em segundos</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {/* Recurring toggle */}
+            <button
+              type="button"
+              onClick={() => setQRecurring((v) => !v)}
+              aria-pressed={qRecurring}
+              title="Marcar como lançamento recorrente mensal (gera os próximos 12 meses)"
+              className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                qRecurring
+                  ? "border-primary bg-primary-soft text-primary"
+                  : "border-line bg-bg text-mute hover:border-primary/40 hover:text-ink"
+              }`}
+            >
+              ↻ Recorrente{qRecurring ? " (12m)" : ""}
+            </button>
+
             {/* PF / PJ toggle */}
             <div className="inline-flex rounded-lg border border-line bg-bg p-0.5 text-xs font-semibold">
               <button
@@ -1087,6 +1135,7 @@ export default function FinanceBoard({
                 ["income_pj", "Recebidos PJ"],
                 ["income_pf", "Recebidos PF"],
                 ["expense", "Despesas"],
+                ["recurring", "↻ Recorrentes"],
                 ["pending", "Pendentes"],
               ] as const
             ).map(([key, label]) => (
@@ -1166,6 +1215,7 @@ export default function FinanceBoard({
                         <span className={`chip ${tx.scope === "pj" ? "chip-blue" : "chip-teal"}`}>
                           {tx.scope === "pj" ? "PJ" : "PF"}
                         </span>
+                        {tx.isRecurring && <span className="chip chip-violet">↻ Recorrente</span>}
                         <span className="chip chip-slate">{meta.label}</span>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-mute">
@@ -1392,6 +1442,54 @@ export default function FinanceBoard({
                 </div>
               </div>
 
+              {/* Recurring expense / income toggle */}
+              <div className="rounded-xl border border-line bg-bg/70 p-3">
+                <label className="flex cursor-pointer items-center justify-between gap-3">
+                  <div>
+                    <span className="block text-xs font-semibold text-ink">
+                      ↻ {mType === "expense" ? "Despesa recorrente (mensal fixa)" : "Receita recorrente (mensal fixa)"}
+                    </span>
+                    <span className="block text-[11px] text-mute">
+                      {editingTx
+                        ? "Marca este lançamento como custo/entrada recorrente mensal."
+                        : "Cria automaticamente nos próximos meses como Pendente para você só dar baixa."}
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={mRecurring}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setMRecurring(checked);
+                      if (!editingTx) {
+                        setMRepeat(checked ? (mRepeat <= 1 ? 12 : mRepeat) : 1);
+                      }
+                    }}
+                    className="h-4 w-4 shrink-0 cursor-pointer accent-[var(--primary)]"
+                  />
+                </label>
+
+                {!editingTx && mRecurring && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
+                    <span className="mr-1 text-[11px] font-medium text-mute">Gerar por:</span>
+                    {[6, 12, 24].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setMRepeat(n)}
+                        className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          mRepeat === n
+                            ? "bg-primary text-on-primary"
+                            : "border border-line bg-card text-mute hover:text-ink"
+                        }`}
+                      >
+                        {n} meses
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-mute">Status</label>
@@ -1408,7 +1506,7 @@ export default function FinanceBoard({
                 {!editingTx && (
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-mute">
-                      Repetir / Parcelar (meses)
+                      {mRecurring ? "Meses da recorrência" : "Repetir / Parcelar (meses)"}
                     </label>
                     <input
                       type="number"
@@ -1424,8 +1522,9 @@ export default function FinanceBoard({
 
               {!editingTx && mRepeat > 1 && (
                 <p className="rounded-xl bg-primary-soft px-3 py-2 text-xs text-primary">
-                  Serão criados {mRepeat} lançamentos mensais (ex.: &ldquo;{mTitle.trim() || "Lançamento"} (1/
-                  {mRepeat})&rdquo; até ({mRepeat}/{mRepeat})). Os meses futuros entram como Pendente.
+                  {mRecurring
+                    ? `Serão criados ${mRepeat} lançamentos mensais recorrentes de "${mTitle.trim() || "Despesa"}". Os meses futuros entram como Pendente.`
+                    : `Serão criadas ${mRepeat} parcelas (ex.: "${mTitle.trim() || "Lançamento"} (1/${mRepeat})" até (${mRepeat}/${mRepeat})). Os meses futuros entram como Pendente.`}
                 </p>
               )}
 

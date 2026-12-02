@@ -22,11 +22,15 @@ async function migrate() {
       tx_date text NOT NULL,
       status text NOT NULL DEFAULT 'paid',
       payment_method text NOT NULL DEFAULT 'pix',
+      is_recurring boolean NOT NULL DEFAULT false,
+      recurrence_group_id text,
       notes text NOT NULL DEFAULT '',
       created_at timestamptz NOT NULL DEFAULT now()
     )
   `;
   await sql`ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT 'pf'`;
+  await sql`ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS is_recurring boolean NOT NULL DEFAULT false`;
+  await sql`ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS recurrence_group_id text`;
   await sql`
     CREATE INDEX IF NOT EXISTS finance_transactions_user_date_idx
     ON finance_transactions (user_email, tx_date DESC, created_at DESC)

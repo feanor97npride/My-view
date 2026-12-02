@@ -30,7 +30,7 @@ assert.equal(shiftMonthKey("2026-12", 1), "2027-01");
 assert.equal(addMonthsToDate("2026-01-31", 1), "2026-02-28");
 assert.equal(addMonthsToDate("2026-01-15", 3), "2026-04-15");
 
-// Monthly summary & PJ/PF income breakdown
+// Monthly summary, PJ/PF breakdown & recurring expenses
 const sample: FinanceTransaction[] = [
   {
     id: "1",
@@ -42,6 +42,8 @@ const sample: FinanceTransaction[] = [
     date: "2026-12-01",
     status: "paid",
     paymentMethod: "transferencia",
+    isRecurring: true,
+    recurrenceGroupId: "grp-sal",
     notes: "",
     createdAt: "2026-12-01T10:00:00Z",
   },
@@ -55,6 +57,8 @@ const sample: FinanceTransaction[] = [
     date: "2026-12-03",
     status: "pending",
     paymentMethod: "pix",
+    isRecurring: false,
+    recurrenceGroupId: null,
     notes: "Cliente X",
     createdAt: "2026-12-03T10:00:00Z",
   },
@@ -68,6 +72,8 @@ const sample: FinanceTransaction[] = [
     date: "2026-12-05",
     status: "paid",
     paymentMethod: "pix",
+    isRecurring: true,
+    recurrenceGroupId: "grp-aluguel",
     notes: "",
     createdAt: "2026-12-05T10:00:00Z",
   },
@@ -81,6 +87,8 @@ const sample: FinanceTransaction[] = [
     date: "2026-12-06",
     status: "pending",
     paymentMethod: "credito",
+    isRecurring: false,
+    recurrenceGroupId: null,
     notes: "Cartão",
     createdAt: "2026-12-06T10:00:00Z",
   },
@@ -94,6 +102,8 @@ const sample: FinanceTransaction[] = [
     date: "2026-11-15",
     status: "paid",
     paymentMethod: "pix",
+    isRecurring: true,
+    recurrenceGroupId: "grp-srv",
     notes: "",
     createdAt: "2026-11-15T10:00:00Z",
   },
@@ -108,6 +118,7 @@ assert.equal(sum.pendingIncomePfCents, 0);
 assert.equal(sum.paidIncomePjCents, 0);
 assert.equal(sum.pendingIncomePjCents, 400000);
 assert.equal(sum.expenseCents, 300000);
+assert.equal(sum.recurringExpenseCents, 250000);
 assert.equal(sum.balanceCents, 700000);
 assert.equal(sum.paidExpenseCents, 250000);
 assert.equal(sum.pendingExpenseCents, 50000);
@@ -125,11 +136,11 @@ assert.equal(trend[5].monthKey, "2026-12");
 assert.equal(trend[5].incomeCents, 1000000);
 assert.equal(trend[5].expenseCents, 300000);
 
-// CSV export includes Perfil (PF/PJ)
+// CSV export includes Perfil (PF/PJ) and Recorrente
 const csv = buildCsvExport(sample.slice(0, 3));
-assert.ok(csv.startsWith("\uFEFFData;Tipo;Perfil;Descrição;"));
-assert.ok(csv.includes(";PF;Salário PF;"));
-assert.ok(csv.includes(";PJ;Consultoria MVA (NF 102);"));
+assert.ok(csv.startsWith("\uFEFFData;Tipo;Perfil;Recorrente;Descrição;"));
+assert.ok(csv.includes(";PF;Sim;Salário PF;"));
+assert.ok(csv.includes(";PJ;Não;Consultoria MVA (NF 102);"));
 assert.ok(csv.includes("-2500,00"));
 
 console.log("finance: ok");

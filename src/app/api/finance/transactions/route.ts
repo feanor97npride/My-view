@@ -64,6 +64,7 @@ export async function POST(req: Request) {
     date?: string;
     status?: string;
     paymentMethod?: string;
+    isRecurring?: boolean;
     notes?: string;
     repeatMonths?: number;
   };
@@ -75,6 +76,7 @@ export async function POST(req: Request) {
 
   const type: FinanceType = body.type === "income" ? "income" : "expense";
   const scope: FinanceScope = body.scope === "pj" ? "pj" : "pf";
+  const isRecurring = Boolean(body.isRecurring);
   const title = (body.title ?? "").trim().slice(0, 120);
   if (!title) {
     return NextResponse.json({ error: "Informe uma descrição para o lançamento." }, { status: 400 });
@@ -98,10 +100,11 @@ export async function POST(req: Request) {
   const paymentMethod: PaymentMethod =
     body.paymentMethod && VALID_METHODS.has(body.paymentMethod) ? (body.paymentMethod as PaymentMethod) : "pix";
   const notes = (body.notes ?? "").trim().slice(0, 400);
+  const defaultMonths = isRecurring ? 12 : 1;
   const repeatMonths =
     typeof body.repeatMonths === "number" && Number.isFinite(body.repeatMonths)
       ? Math.min(24, Math.max(1, Math.round(body.repeatMonths)))
-      : 1;
+      : defaultMonths;
 
   try {
     const created = await createFinanceTransactions(guard.email, {
@@ -113,6 +116,7 @@ export async function POST(req: Request) {
       date,
       status,
       paymentMethod,
+      isRecurring,
       notes,
       repeatMonths,
     });
