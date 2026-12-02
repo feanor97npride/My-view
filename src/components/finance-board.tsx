@@ -15,6 +15,7 @@ import {
   PAYMENT_METHODS,
   shiftMonthKey,
   summarizeMonth,
+  type FinanceScope,
   type FinanceStatus,
   type FinanceTransaction,
   type FinanceType,
@@ -27,6 +28,8 @@ type Props = {
   initialBudgetCents: number;
   initialError?: string | null;
 };
+
+type ListFilter = "all" | "income_pj" | "income_pf" | "income" | "expense" | "pending";
 
 function todayIsoInMonth(monthKey: string): string {
   const now = new Date();
@@ -59,13 +62,15 @@ export default function FinanceBoard({
   const [error, setError] = useState<string | null>(initialError);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Filters
-  const [typeFilter, setTypeFilter] = useState<"all" | "expense" | "income" | "pending">("all");
+  // Scope view & list filters
+  const [scopeView, setScopeView] = useState<"all" | FinanceScope>("all");
+  const [listFilter, setListFilter] = useState<ListFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");
 
   // Quick inline input state
   const [qType, setQType] = useState<FinanceType>("expense");
+  const [qScope, setQScope] = useState<FinanceScope>("pf");
   const [qTitle, setQTitle] = useState("");
   const [qAmount, setQAmount] = useState("");
   const [qCategory, setQCategory] = useState("alimentacao");
@@ -80,6 +85,7 @@ export default function FinanceBoard({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<FinanceTransaction | null>(null);
   const [mType, setMType] = useState<FinanceType>("expense");
+  const [mScope, setMScope] = useState<FinanceScope>("pf");
   const [mTitle, setMTitle] = useState("");
   const [mAmount, setMAmount] = useState("");
   const [mCategory, setMCategory] = useState("alimentacao");
@@ -125,39 +131,53 @@ export default function FinanceBoard({
     }
   }
 
-  const summary = useMemo(() => summarizeMonth(transactions, month), [transactions, month]);
-  const trend = useMemo(() => buildMonthlyTrend(transactions, month, 6), [transactions, month]);
+  const scopedTransactions = useMemo(
+    () => (scopeView === "all" ? transactions : transactions.filter((t) => t.scope === scopeView)),
+    [transactions, scopeView],
+  );
+
+  // Full-month summary (for PJ vs PF comparison card) and scoped summary (for KPIs/charts)
+  const fullSummary = useMemo(() => summarizeMonth(transactions, month), [transactions, month]);
+  const summary = useMemo(() => summarizeMonth(scopedTransactions, month), [scopedTransactions, month]);
+  const trend = useMemo(() => buildMonthlyTrend(scopedTransactions, month, 6), [scopedTransactions, month]);
 
   const monthTransactions = useMemo(
     () =>
-      transactions
+      scopedTransactions
         .filter((t) => t.date.startsWith(`${month}-`))
         .sort((a, b) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date))),
-    [transactions, month],
+    [scopedTransactions, month],
   );
 
   const filteredTransactions = useMemo(() => {
     const q = search.trim().toLowerCase();
     return monthTransactions.filter((t) => {
-      if (typeFilter === "expense" && t.type !== "expense") return false;
-      if (typeFilter === "income" && t.type !== "income") return false;
-      if (typeFilter === "pending" && t.status !== "pending") return false;
+      if (listFilter === "expense" && t.type !== "expense") return false;
+      if (listFilter === "income" && t.type !== "income") return false;
+      if (listFilter === "income_pj" && !(t.type === "income" && t.scope === "pj")) return false;
+      if (listFilter === "income_pf" && !(t.type === "income" && t.scope === "pf")) return false;
+      if (listFilter === "pending" && t.status !== "pending") return false;
       if (categoryFilter && t.category !== categoryFilter) return false;
       if (q) {
         const meta = getCategoryMeta(t.category, t.type);
-        const hay = `${t.title} ${meta.label} ${t.notes} ${getPaymentMethodLabel(t.paymentMethod)}`.toLowerCase();
+        const hay = `${t.title} ${t.scope} ${meta.label} ${t.notes} ${getPaymentMethodLabel(t.paymentMethod)}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [monthTransactions, typeFilter, categoryFilter, search]);
+  }, [monthTransactions, listFilter, categoryFilter, search]);
 
   const budgetPercent = budgetCents > 0 ? Math.min(100, Math.round((summary.expenseCents / budgetCents) * 100)) : 0;
   const budgetOver = budgetCents > 0 && summary.expenseCents > budgetCents;
 
+  const pjIncomePercent =
+    fullSummary.incomeCents > 0 ? Math.round((fullSummary.incomePjCents / fullSummary.incomeCents) * 100) : 0;
+  const pfIncomePercent =
+    fullSummary.incomeCents > 0 ? Math.max(0, 100 - pjIncomePercent) : 0;
+
   function switchQuickType(next: FinanceType) {
     setQType(next);
-    setQCategory(next === "income" ? "salario" : "alimentacao");
+    setQCategory(next === "income" ? (qScope === "pj" ? "freelance" : "salario") : "alimentacao");
   }
 
   async function handleQuickSubmit(e: React.FormEvent) {
@@ -180,6 +200,7 @@ export default function FinanceBoard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: qType,
+          scope: qScope,
           title,
           amountCents: cents,
           category: qCategory,
@@ -195,7 +216,11 @@ export default function FinanceBoard({
       }
       setQTitle("");
       setQAmount("");
-      notify(qType === "income" ? "Receita registrada!" : "Despesa registrada!");
+      notify(
+        qType === "income"
+          ? `Receita ${qScope.toUpperCase()} registrada!`
+          : `Despesa ${qScope.toUpperCase()} registrada!`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao salvar lançamento");
     } finally {
@@ -203,12 +228,14 @@ export default function FinanceBoard({
     }
   }
 
-  function openCreateModal(defaultType: FinanceType = "expense") {
+  function openCreateModal(defaultType: FinanceType = "expense", defaultScope?: FinanceScope) {
+    const scope: FinanceScope = defaultScope ?? (scopeView === "all" ? "pf" : scopeView);
     setEditingTx(null);
     setMType(defaultType);
+    setMScope(scope);
     setMTitle("");
     setMAmount("");
-    setMCategory(defaultType === "income" ? "salario" : "alimentacao");
+    setMCategory(defaultType === "income" ? (scope === "pj" ? "freelance" : "salario") : "alimentacao");
     setMDate(todayIsoInMonth(month));
     setMStatus("paid");
     setMMethod("pix");
@@ -221,6 +248,7 @@ export default function FinanceBoard({
   function openEditModal(tx: FinanceTransaction) {
     setEditingTx(tx);
     setMType(tx.type);
+    setMScope(tx.scope);
     setMTitle(tx.title);
     setMAmount((tx.amountCents / 100).toFixed(2).replace(".", ","));
     setMCategory(tx.category);
@@ -255,6 +283,7 @@ export default function FinanceBoard({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             type: mType,
+            scope: mScope,
             title,
             amountCents: cents,
             category: mCategory,
@@ -277,6 +306,7 @@ export default function FinanceBoard({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             type: mType,
+            scope: mScope,
             title,
             amountCents: cents,
             category: mCategory,
@@ -379,7 +409,7 @@ export default function FinanceBoard({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `financeiro-${month}.csv`;
+    a.download = `financeiro-${month}${scopeView !== "all" ? `-${scopeView}` : ""}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -402,11 +432,36 @@ export default function FinanceBoard({
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-ink">Meu Financeiro</h1>
           <p className="text-sm text-mute">
-            Controle simples de entradas, saídas e orçamento mensal com lançamento manual rápido.
+            Controle simples de entradas PF/PJ, saídas e orçamento mensal com lançamento manual rápido.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Global PF/PJ Scope Switcher */}
+          <div className="inline-flex items-center rounded-xl border border-line bg-card p-1 text-xs font-semibold shadow-xs">
+            {(
+              [
+                ["all", "Tudo"],
+                ["pf", "PF"],
+                ["pj", "PJ"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  setScopeView(key);
+                  setListFilter("all");
+                }}
+                className={`cursor-pointer rounded-lg px-2.5 py-1.5 transition-colors ${
+                  scopeView === key ? "bg-primary text-on-primary" : "text-mute hover:text-ink"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           {/* Month selector */}
           <div className="inline-flex items-center rounded-xl border border-line bg-card p-1 shadow-xs">
             <button
@@ -482,7 +537,9 @@ export default function FinanceBoard({
         {/* Balance */}
         <div className="rounded-2xl border border-line bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-mute">Saldo do mês</span>
+            <span className="text-xs font-medium text-mute">
+              Saldo do mês {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : ""}
+            </span>
             {summary.savingsRate !== null && (
               <span
                 className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
@@ -517,7 +574,9 @@ export default function FinanceBoard({
         {/* Income */}
         <div className="rounded-2xl border border-line bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-mute">Receitas</span>
+            <span className="text-xs font-medium text-mute">
+              Receitas {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : ""}
+            </span>
             <span
               className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
               style={{ background: "var(--green-bg)", color: "var(--green-fg)" }}
@@ -537,7 +596,9 @@ export default function FinanceBoard({
         {/* Expenses */}
         <div className="rounded-2xl border border-line bg-card p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-mute">Despesas</span>
+            <span className="text-xs font-medium text-mute">
+              Despesas {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : ""}
+            </span>
             <span
               className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
               style={{ background: "var(--red-bg)", color: "var(--red-fg)" }}
@@ -636,6 +697,130 @@ export default function FinanceBoard({
         </div>
       </section>
 
+      {/* Dedicated PJ vs PF Received Breakdown */}
+      <section className="rounded-2xl border border-line bg-card p-4 shadow-xs">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-ink">Recebidos PJ × Recebidos PF</h2>
+            <p className="text-xs text-mute">
+              Separação das entradas de {formatMonthLabel(month)} entre Pessoa Jurídica e Pessoa Física
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openCreateModal("income", "pj")}
+              className="cursor-pointer rounded-xl border border-line bg-bg px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary/50 hover:text-primary"
+            >
+              + Recebido PJ
+            </button>
+            <button
+              type="button"
+              onClick={() => openCreateModal("income", "pf")}
+              className="cursor-pointer rounded-xl border border-line bg-bg px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-[var(--teal-fg)]/50 hover:text-[var(--teal-fg)]"
+            >
+              + Recebido PF
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* PJ Card */}
+          <button
+            type="button"
+            onClick={() => {
+              setScopeView("all");
+              setListFilter((cur) => (cur === "income_pj" ? "all" : "income_pj"));
+            }}
+            className={`cursor-pointer rounded-xl border p-3.5 text-left transition-all ${
+              listFilter === "income_pj"
+                ? "border-primary bg-primary-soft/60 ring-1 ring-primary/30"
+                : "border-line bg-bg/60 hover:border-primary/40"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
+                <span
+                  className="rounded-md px-2 py-0.5 text-[11px] font-bold"
+                  style={{ background: "var(--blue-bg)", color: "var(--blue-fg)" }}
+                >
+                  PJ
+                </span>
+                Recebidos Pessoa Jurídica
+              </span>
+              <span className="text-xs font-semibold text-mute">{pjIncomePercent}%</span>
+            </div>
+            <p className="mt-2 text-xl font-bold tracking-tight text-ink">
+              {formatCurrencyBRL(fullSummary.incomePjCents)}
+            </p>
+            <p className="mt-1 text-xs text-mute">
+              Recebido: <strong className="text-ink">{formatCurrencyBRL(fullSummary.paidIncomePjCents)}</strong>
+              {fullSummary.pendingIncomePjCents > 0 && (
+                <> · A receber: {formatCurrencyBRL(fullSummary.pendingIncomePjCents)}</>
+              )}
+            </p>
+          </button>
+
+          {/* PF Card */}
+          <button
+            type="button"
+            onClick={() => {
+              setScopeView("all");
+              setListFilter((cur) => (cur === "income_pf" ? "all" : "income_pf"));
+            }}
+            className={`cursor-pointer rounded-xl border p-3.5 text-left transition-all ${
+              listFilter === "income_pf"
+                ? "border-[var(--teal-fg)] bg-[var(--teal-bg)]/40 ring-1 ring-[var(--teal-fg)]/30"
+                : "border-line bg-bg/60 hover:border-[var(--teal-fg)]/40"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
+                <span
+                  className="rounded-md px-2 py-0.5 text-[11px] font-bold"
+                  style={{ background: "var(--teal-bg)", color: "var(--teal-fg)" }}
+                >
+                  PF
+                </span>
+                Recebidos Pessoa Física
+              </span>
+              <span className="text-xs font-semibold text-mute">{pfIncomePercent}%</span>
+            </div>
+            <p className="mt-2 text-xl font-bold tracking-tight text-ink">
+              {formatCurrencyBRL(fullSummary.incomePfCents)}
+            </p>
+            <p className="mt-1 text-xs text-mute">
+              Recebido: <strong className="text-ink">{formatCurrencyBRL(fullSummary.paidIncomePfCents)}</strong>
+              {fullSummary.pendingIncomePfCents > 0 && (
+                <> · A receber: {formatCurrencyBRL(fullSummary.pendingIncomePfCents)}</>
+              )}
+            </p>
+          </button>
+        </div>
+
+        {/* Proportional PJ vs PF Bar */}
+        {fullSummary.incomeCents > 0 && (
+          <div className="mt-3">
+            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-bg">
+              {pjIncomePercent > 0 && (
+                <div
+                  className="h-full transition-all duration-300"
+                  style={{ width: `${pjIncomePercent}%`, background: "var(--primary)" }}
+                  title={`PJ: ${pjIncomePercent}%`}
+                />
+              )}
+              {pfIncomePercent > 0 && (
+                <div
+                  className="h-full transition-all duration-300"
+                  style={{ width: `${pfIncomePercent}%`, background: "var(--teal-fg)" }}
+                  title={`PF: ${pfIncomePercent}%`}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Quick Manual Entry Bar */}
       <section className="rounded-2xl border border-line bg-card p-4 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -643,36 +828,71 @@ export default function FinanceBoard({
             <span className="text-sm font-semibold text-ink">Lançamento rápido</span>
             <span className="text-xs text-mute">Adicione uma movimentação manual em segundos</span>
           </div>
-          <div className="inline-flex rounded-xl border border-line bg-bg p-0.5 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => switchQuickType("expense")}
-              className={`cursor-pointer rounded-lg px-3 py-1.5 transition-colors ${
-                qType === "expense"
-                  ? "bg-[var(--red-bg)] text-[var(--red-fg)]"
-                  : "text-mute hover:text-ink"
-              }`}
-            >
-              − Despesa
-            </button>
-            <button
-              type="button"
-              onClick={() => switchQuickType("income")}
-              className={`cursor-pointer rounded-lg px-3 py-1.5 transition-colors ${
-                qType === "income"
-                  ? "bg-[var(--green-bg)] text-[var(--green-fg)]"
-                  : "text-mute hover:text-ink"
-              }`}
-            >
-              + Receita
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* PF / PJ toggle */}
+            <div className="inline-flex rounded-xl border border-line bg-bg p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setQScope("pf")}
+                className={`cursor-pointer rounded-lg px-2.5 py-1.5 transition-colors ${
+                  qScope === "pf"
+                    ? "bg-[var(--teal-bg)] text-[var(--teal-fg)]"
+                    : "text-mute hover:text-ink"
+                }`}
+              >
+                PF
+              </button>
+              <button
+                type="button"
+                onClick={() => setQScope("pj")}
+                className={`cursor-pointer rounded-lg px-2.5 py-1.5 transition-colors ${
+                  qScope === "pj"
+                    ? "bg-[var(--blue-bg)] text-[var(--blue-fg)]"
+                    : "text-mute hover:text-ink"
+                }`}
+              >
+                PJ
+              </button>
+            </div>
+
+            {/* Expense / Income toggle */}
+            <div className="inline-flex rounded-xl border border-line bg-bg p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => switchQuickType("expense")}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 transition-colors ${
+                  qType === "expense"
+                    ? "bg-[var(--red-bg)] text-[var(--red-fg)]"
+                    : "text-mute hover:text-ink"
+                }`}
+              >
+                − Despesa
+              </button>
+              <button
+                type="button"
+                onClick={() => switchQuickType("income")}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 transition-colors ${
+                  qType === "income"
+                    ? "bg-[var(--green-bg)] text-[var(--green-fg)]"
+                    : "text-mute hover:text-ink"
+                }`}
+              >
+                + Receita
+              </button>
+            </div>
           </div>
         </div>
 
         <form onSubmit={handleQuickSubmit} className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
           <input
             type="text"
-            placeholder={qType === "expense" ? "Ex.: Mercado, Terapia, Uber..." : "Ex.: Salário, Projeto MVA..."}
+            placeholder={
+              qType === "expense"
+                ? "Ex.: Mercado, Terapia, Uber..."
+                : qScope === "pj"
+                  ? "Ex.: Nota fiscal cliente, Projeto MVA..."
+                  : "Ex.: Salário, Reembolso, Dividendos..."
+            }
             value={qTitle}
             onChange={(e) => setQTitle(e.target.value)}
             className="rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-ink outline-none transition-colors focus:border-primary sm:col-span-5"
@@ -851,17 +1071,18 @@ export default function FinanceBoard({
             {(
               [
                 ["all", `Todos (${monthTransactions.length})`],
+                ["income_pj", "Recebidos PJ"],
+                ["income_pf", "Recebidos PF"],
                 ["expense", "Despesas"],
-                ["income", "Receitas"],
                 ["pending", "Pendentes"],
               ] as const
             ).map(([key, label]) => (
               <button
                 key={key}
                 type="button"
-                onClick={() => setTypeFilter(key)}
+                onClick={() => setListFilter(key)}
                 className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  typeFilter === key
+                  listFilter === key
                     ? "bg-primary text-on-primary"
                     : "border border-line bg-bg text-mute hover:text-ink"
                 }`}
@@ -886,7 +1107,7 @@ export default function FinanceBoard({
 
           <input
             type="search"
-            placeholder="Buscar descrição, categoria..."
+            placeholder="Buscar descrição, PJ/PF, categoria..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full rounded-xl border border-line bg-bg px-3.5 py-2 text-sm text-ink outline-none focus:border-primary sm:w-64"
@@ -927,8 +1148,18 @@ export default function FinanceBoard({
                       title={meta.label}
                     />
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-sm font-semibold text-ink">{tx.title}</span>
+                        <span
+                          className="rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase"
+                          style={
+                            tx.scope === "pj"
+                              ? { background: "var(--blue-bg)", color: "var(--blue-fg)" }
+                              : { background: "var(--teal-bg)", color: "var(--teal-fg)" }
+                          }
+                        >
+                          {tx.scope === "pj" ? "PJ" : "PF"}
+                        </span>
                         <span className="rounded-md bg-bg px-2 py-0.5 text-[11px] font-medium text-mute">
                           {meta.label}
                         </span>
@@ -940,7 +1171,7 @@ export default function FinanceBoard({
                         {tx.notes && (
                           <>
                             <span>·</span>
-                            <span className="truncate max-w-[260px]">{tx.notes}</span>
+                            <span className="max-w-[260px] truncate">{tx.notes}</span>
                           </>
                         )}
                       </div>
@@ -1042,7 +1273,9 @@ export default function FinanceBoard({
                   type="button"
                   onClick={() => {
                     setMType("income");
-                    if (!INCOME_CATEGORIES.some((c) => c.id === mCategory)) setMCategory("salario");
+                    if (!INCOME_CATEGORIES.some((c) => c.id === mCategory)) {
+                      setMCategory(mScope === "pj" ? "freelance" : "salario");
+                    }
                   }}
                   className={`cursor-pointer rounded-lg py-2 text-sm font-semibold transition-colors ${
                     mType === "income"
@@ -1054,12 +1287,47 @@ export default function FinanceBoard({
                 </button>
               </div>
 
+              {/* Scope PF / PJ toggle */}
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-mute">Perfil (PF / PJ)</label>
+                <div className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-bg p-1">
+                  <button
+                    type="button"
+                    onClick={() => setMScope("pf")}
+                    className={`cursor-pointer rounded-lg py-2 text-xs font-semibold transition-colors ${
+                      mScope === "pf"
+                        ? "bg-[var(--teal-bg)] text-[var(--teal-fg)]"
+                        : "text-mute hover:text-ink"
+                    }`}
+                  >
+                    PF · Pessoa Física
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMScope("pj")}
+                    className={`cursor-pointer rounded-lg py-2 text-xs font-semibold transition-colors ${
+                      mScope === "pj"
+                        ? "bg-[var(--blue-bg)] text-[var(--blue-fg)]"
+                        : "text-mute hover:text-ink"
+                    }`}
+                  >
+                    PJ · Pessoa Jurídica
+                  </button>
+                </div>
+              </div>
+
               <div>
                 <label className="mb-1 block text-xs font-semibold text-mute">Descrição</label>
                 <input
                   type="text"
                   required
-                  placeholder={mType === "expense" ? "Ex.: Aluguel, Supermercado, Terapia" : "Ex.: Salário, Consultoria"}
+                  placeholder={
+                    mType === "expense"
+                      ? "Ex.: Aluguel, Supermercado, Terapia"
+                      : mScope === "pj"
+                        ? "Ex.: Nota fiscal cliente, Consultoria MVA"
+                        : "Ex.: Salário, Reembolso, Rendimentos"
+                  }
                   value={mTitle}
                   onChange={(e) => setMTitle(e.target.value)}
                   className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
@@ -1164,7 +1432,7 @@ export default function FinanceBoard({
                 <label className="mb-1 block text-xs font-semibold text-mute">Observações (opcional)</label>
                 <textarea
                   rows={2}
-                  placeholder="Detalhes extras, loja, número da parcela..."
+                  placeholder="Detalhes extras, NF, cliente, número da parcela..."
                   value={mNotes}
                   onChange={(e) => setMNotes(e.target.value)}
                   className="w-full rounded-xl border border-line bg-bg px-3.5 py-2 text-sm text-ink outline-none focus:border-primary"

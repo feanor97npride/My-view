@@ -15,6 +15,7 @@ async function migrate() {
       id text PRIMARY KEY,
       user_email text NOT NULL,
       type text NOT NULL,
+      scope text NOT NULL DEFAULT 'pf',
       title text NOT NULL,
       amount_cents integer NOT NULL,
       category text NOT NULL,
@@ -25,6 +26,7 @@ async function migrate() {
       created_at timestamptz NOT NULL DEFAULT now()
     )
   `;
+  await sql`ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT 'pf'`;
   await sql`
     CREATE INDEX IF NOT EXISTS finance_transactions_user_date_idx
     ON finance_transactions (user_email, tx_date DESC, created_at DESC)

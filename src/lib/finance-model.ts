@@ -1,10 +1,12 @@
 export type FinanceType = "income" | "expense";
 export type FinanceStatus = "paid" | "pending";
+export type FinanceScope = "pf" | "pj";
 export type PaymentMethod = "pix" | "credito" | "debito" | "dinheiro" | "boleto" | "transferencia";
 
 export type FinanceTransaction = {
   id: string;
   type: FinanceType;
+  scope: FinanceScope;
   title: string;
   amountCents: number;
   category: string;
@@ -201,6 +203,14 @@ export type MonthSummary = {
   balanceCents: number;
   paidIncomeCents: number;
   pendingIncomeCents: number;
+  incomePfCents: number;
+  incomePjCents: number;
+  paidIncomePfCents: number;
+  pendingIncomePfCents: number;
+  paidIncomePjCents: number;
+  pendingIncomePjCents: number;
+  expensePfCents: number;
+  expensePjCents: number;
   paidExpenseCents: number;
   pendingExpenseCents: number;
   savingsRate: number | null;
@@ -214,18 +224,38 @@ export function summarizeMonth(transactions: FinanceTransaction[], monthKey: str
   let expenseCents = 0;
   let paidIncomeCents = 0;
   let pendingIncomeCents = 0;
+  let incomePfCents = 0;
+  let incomePjCents = 0;
+  let paidIncomePfCents = 0;
+  let pendingIncomePfCents = 0;
+  let paidIncomePjCents = 0;
+  let pendingIncomePjCents = 0;
+  let expensePfCents = 0;
+  let expensePjCents = 0;
   let paidExpenseCents = 0;
   let pendingExpenseCents = 0;
 
   const catTotals = new Map<string, { totalCents: number; count: number }>();
 
   for (const t of monthTx) {
+    const scope = t.scope === "pj" ? "pj" : "pf";
     if (t.type === "income") {
       incomeCents += t.amountCents;
       if (t.status === "paid") paidIncomeCents += t.amountCents;
       else pendingIncomeCents += t.amountCents;
+      if (scope === "pj") {
+        incomePjCents += t.amountCents;
+        if (t.status === "paid") paidIncomePjCents += t.amountCents;
+        else pendingIncomePjCents += t.amountCents;
+      } else {
+        incomePfCents += t.amountCents;
+        if (t.status === "paid") paidIncomePfCents += t.amountCents;
+        else pendingIncomePfCents += t.amountCents;
+      }
     } else {
       expenseCents += t.amountCents;
+      if (scope === "pj") expensePjCents += t.amountCents;
+      else expensePfCents += t.amountCents;
       if (t.status === "paid") paidExpenseCents += t.amountCents;
       else pendingExpenseCents += t.amountCents;
       const cur = catTotals.get(t.category) ?? { totalCents: 0, count: 0 };
@@ -259,6 +289,14 @@ export function summarizeMonth(transactions: FinanceTransaction[], monthKey: str
     balanceCents,
     paidIncomeCents,
     pendingIncomeCents,
+    incomePfCents,
+    incomePjCents,
+    paidIncomePfCents,
+    pendingIncomePfCents,
+    paidIncomePjCents,
+    pendingIncomePjCents,
+    expensePfCents,
+    expensePjCents,
     paidExpenseCents,
     pendingExpenseCents,
     savingsRate,
@@ -309,7 +347,17 @@ function escapeCsvCell(value: string): string {
 }
 
 export function buildCsvExport(transactions: FinanceTransaction[]): string {
-  const header = ["Data", "Tipo", "Descrição", "Categoria", "Forma de Pagamento", "Status", "Valor (R$)", "Observações"];
+  const header = [
+    "Data",
+    "Tipo",
+    "Perfil",
+    "Descrição",
+    "Categoria",
+    "Forma de Pagamento",
+    "Status",
+    "Valor (R$)",
+    "Observações",
+  ];
   const lines = [header.join(";")];
   for (const t of transactions) {
     const sign = t.type === "expense" ? -1 : 1;
@@ -317,6 +365,7 @@ export function buildCsvExport(transactions: FinanceTransaction[]): string {
     const row = [
       t.date,
       t.type === "income" ? "Receita" : "Despesa",
+      t.scope === "pj" ? "PJ" : "PF",
       t.title,
       getCategoryMeta(t.category, t.type).label,
       getPaymentMethodLabel(t.paymentMethod),

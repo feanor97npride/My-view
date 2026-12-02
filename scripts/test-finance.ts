@@ -30,13 +30,14 @@ assert.equal(shiftMonthKey("2026-12", 1), "2027-01");
 assert.equal(addMonthsToDate("2026-01-31", 1), "2026-02-28");
 assert.equal(addMonthsToDate("2026-01-15", 3), "2026-04-15");
 
-// Monthly summary & category breakdown
+// Monthly summary & PJ/PF income breakdown
 const sample: FinanceTransaction[] = [
   {
     id: "1",
     type: "income",
-    title: "Salário",
-    amountCents: 1000000,
+    scope: "pf",
+    title: "Salário PF",
+    amountCents: 600000,
     category: "salario",
     date: "2026-12-01",
     status: "paid",
@@ -45,8 +46,22 @@ const sample: FinanceTransaction[] = [
     createdAt: "2026-12-01T10:00:00Z",
   },
   {
+    id: "1b",
+    type: "income",
+    scope: "pj",
+    title: "Consultoria MVA (NF 102)",
+    amountCents: 400000,
+    category: "freelance",
+    date: "2026-12-03",
+    status: "pending",
+    paymentMethod: "pix",
+    notes: "Cliente X",
+    createdAt: "2026-12-03T10:00:00Z",
+  },
+  {
     id: "2",
     type: "expense",
+    scope: "pf",
     title: "Aluguel",
     amountCents: 250000,
     category: "moradia",
@@ -59,6 +74,7 @@ const sample: FinanceTransaction[] = [
   {
     id: "3",
     type: "expense",
+    scope: "pf",
     title: "Mercado",
     amountCents: 50000,
     category: "alimentacao",
@@ -71,9 +87,10 @@ const sample: FinanceTransaction[] = [
   {
     id: "4",
     type: "expense",
-    title: "Mês anterior",
+    scope: "pj",
+    title: "Servidor Mês Anterior",
     amountCents: 100000,
-    category: "lazer",
+    category: "contas",
     date: "2026-11-15",
     status: "paid",
     paymentMethod: "pix",
@@ -84,6 +101,12 @@ const sample: FinanceTransaction[] = [
 
 const sum = summarizeMonth(sample, "2026-12");
 assert.equal(sum.incomeCents, 1000000);
+assert.equal(sum.incomePfCents, 600000);
+assert.equal(sum.incomePjCents, 400000);
+assert.equal(sum.paidIncomePfCents, 600000);
+assert.equal(sum.pendingIncomePfCents, 0);
+assert.equal(sum.paidIncomePjCents, 0);
+assert.equal(sum.pendingIncomePjCents, 400000);
 assert.equal(sum.expenseCents, 300000);
 assert.equal(sum.balanceCents, 700000);
 assert.equal(sum.paidExpenseCents, 250000);
@@ -102,10 +125,11 @@ assert.equal(trend[5].monthKey, "2026-12");
 assert.equal(trend[5].incomeCents, 1000000);
 assert.equal(trend[5].expenseCents, 300000);
 
-// CSV export
-const csv = buildCsvExport(sample.slice(0, 2));
-assert.ok(csv.startsWith("\uFEFFData;Tipo;Descrição;"));
-assert.ok(csv.includes("Salário"));
+// CSV export includes Perfil (PF/PJ)
+const csv = buildCsvExport(sample.slice(0, 3));
+assert.ok(csv.startsWith("\uFEFFData;Tipo;Perfil;Descrição;"));
+assert.ok(csv.includes(";PF;Salário PF;"));
+assert.ok(csv.includes(";PJ;Consultoria MVA (NF 102);"));
 assert.ok(csv.includes("-2500,00"));
 
 console.log("finance: ok");

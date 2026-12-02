@@ -30,6 +30,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
 
   let body: {
     type?: string;
+    scope?: string;
     title?: string;
     amount?: string | number;
     amountCents?: number;
@@ -47,6 +48,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
 
   const patch: UpdateTransactionPatch = {};
   if (body.type === "income" || body.type === "expense") patch.type = body.type;
+  if (body.scope === "pf" || body.scope === "pj") patch.scope = body.scope;
   if (typeof body.title === "string") {
     const clean = body.title.trim().slice(0, 120);
     if (!clean) return NextResponse.json({ error: "Descrição não pode ficar vazia." }, { status: 400 });

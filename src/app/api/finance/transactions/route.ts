@@ -6,6 +6,7 @@ import {
   currentMonthKey,
   parseCurrencyToCents,
   PAYMENT_METHODS,
+  type FinanceScope,
   type FinanceStatus,
   type FinanceType,
   type PaymentMethod,
@@ -55,6 +56,7 @@ export async function POST(req: Request) {
 
   let body: {
     type?: string;
+    scope?: string;
     title?: string;
     amount?: string | number;
     amountCents?: number;
@@ -72,6 +74,7 @@ export async function POST(req: Request) {
   }
 
   const type: FinanceType = body.type === "income" ? "income" : "expense";
+  const scope: FinanceScope = body.scope === "pj" ? "pj" : "pf";
   const title = (body.title ?? "").trim().slice(0, 120);
   if (!title) {
     return NextResponse.json({ error: "Informe uma descrição para o lançamento." }, { status: 400 });
@@ -103,6 +106,7 @@ export async function POST(req: Request) {
   try {
     const created = await createFinanceTransactions(guard.email, {
       type,
+      scope,
       title,
       amountCents,
       category,

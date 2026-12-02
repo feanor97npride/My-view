@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import {
   addMonthsToDate,
   shiftMonthKey,
+  type FinanceScope,
   type FinanceStatus,
   type FinanceTransaction,
   type FinanceType,
@@ -25,6 +26,7 @@ export async function ensureFinanceTables(): Promise<void> {
       id text PRIMARY KEY,
       user_email text NOT NULL,
       type text NOT NULL,
+      scope text NOT NULL DEFAULT 'pf',
       title text NOT NULL,
       amount_cents integer NOT NULL,
       category text NOT NULL,
@@ -35,6 +37,7 @@ export async function ensureFinanceTables(): Promise<void> {
       created_at timestamptz NOT NULL DEFAULT now()
     )
   `;
+  await sql`ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT 'pf'`;
   await sql`
     CREATE INDEX IF NOT EXISTS finance_transactions_user_date_idx
     ON finance_transactions (user_email, tx_date DESC, created_at DESC)
@@ -53,6 +56,7 @@ function mapRow(r: Record<string, unknown>): FinanceTransaction {
   return {
     id: String(r.id),
     type: r.type === "income" ? "income" : "expense",
+    scope: r.scope === "pj" ? "pj" : "pf",
     title: String(r.title ?? ""),
     amountCents: Number(r.amount_cents ?? 0),
     category: String(r.category ?? "outros_despesa"),
@@ -80,7 +84,7 @@ export async function loadFinanceWindow(
 
   const [txRows, settingsRows] = await Promise.all([
     sql`
-      SELECT id, type, title, amount_cents, category, tx_date, status, payment_method, notes, created_at
+      SELECT id, type, scope, title, amount_cents, category, tx_date, status, payment_method, notes, created_at
       FROM finance_transactions
       WHERE user_email = ${userEmail}
         AND tx_date >= ${startDate}
@@ -104,6 +108,7 @@ export async function loadFinanceWindow(
 
 export type CreateTransactionInput = {
   type: FinanceType;
+  scope?: FinanceScope;
   title: string;
   amountCents: number;
   category: string;
@@ -121,20 +126,20 @@ export async function createFinanceTransactions(
   await ensureFinanceTables();
   const sql = getSql();
   const repeat = Math.min(24, Math.max(1, Math.round(input.repeatMonths ?? 1)));
+  const scope: FinanceScope = input.scope === "pj" ? "pj" : "pf";
   const created: FinanceTransaction[] = [];
 
   for (let i = 0; i < repeat; i++) {
     const id = crypto.randomUUID();
     const txDate = i === 0 ? input.date : addMonthsToDate(input.date, i);
     const title = repeat > 1 ? `${input.title} (${i + 1}/${repeat})` : input.title;
-    // Future repeated installments default to pending unless user explicitly wants otherwise on first item
     const status: FinanceStatus = i === 0 ? input.status : "pending";
     const notes = (input.notes ?? "").trim();
 
     const rows = await sql`
-      INSERT INTO finance_transactions (id, user_email, type, title, amount_cents, category, tx_date, status, payment_method, notes)
-      VALUES (${id}, ${userEmail}, ${input.type}, ${title}, ${input.amountCents}, ${input.category}, ${txDate}, ${status}, ${input.paymentMethod}, ${notes})
-      RETURNING id, type, title, amount_cents, category, tx_date, status, payment_method, notes, created_at
+      INSERT INTO finance_transactions (id, user_email, type, scope, title, amount_cents, category, tx_date, status, payment_method, notes)
+      VALUES (${id}, ${userEmail}, ${input.type}, ${scope}, ${title}, ${input.amountCents}, ${input.category}, ${txDate}, ${status}, ${input.paymentMethod}, ${notes})
+      RETURNING id, type, scope, title, amount_cents, category, tx_date, status, payment_method, notes, created_at
     `;
     if (rows[0]) {
       created.push(mapRow(rows[0] as Record<string, unknown>));
@@ -146,6 +151,7 @@ export async function createFinanceTransactions(
 
 export type UpdateTransactionPatch = Partial<{
   type: FinanceType;
+  scope: FinanceScope;
   title: string;
   amountCents: number;
   category: string;
@@ -163,7 +169,7 @@ export async function updateFinanceTransaction(
   await ensureFinanceTables();
   const sql = getSql();
   const existingRows = await sql`
-    SELECT id, type, title, amount_cents, category, tx_date, status, payment_method, notes, created_at
+    SELECT id, type, scope, title, amount_cents, category, tx_date, status, payment_method, notes, created_at
     FROM finance_transactions
     WHERE id = ${id} AND user_email = ${userEmail}
     LIMIT 1
@@ -173,6 +179,7 @@ export async function updateFinanceTransaction(
 
   const next = {
     type: patch.type ?? cur.type,
+    scope: patch.scope ?? cur.scope,
     title: patch.title !== undefined ? patch.title : cur.title,
     amountCents: patch.amountCents !== undefined ? patch.amountCents : cur.amountCents,
     category: patch.category !== undefined ? patch.category : cur.category,
@@ -186,6 +193,7 @@ export async function updateFinanceTransaction(
     UPDATE finance_transactions
     SET
       type = ${next.type},
+      scope = ${next.scope},
       title = ${next.title},
       amount_cents = ${next.amountCents},
       category = ${next.category},
@@ -194,7 +202,7 @@ export async function updateFinanceTransaction(
       payment_method = ${next.paymentMethod},
       notes = ${next.notes}
     WHERE id = ${id} AND user_email = ${userEmail}
-    RETURNING id, type, title, amount_cents, category, tx_date, status, payment_method, notes, created_at
+    RETURNING id, type, scope, title, amount_cents, category, tx_date, status, payment_method, notes, created_at
   `;
   return rows[0] ? mapRow(rows[0] as Record<string, unknown>) : null;
 }
