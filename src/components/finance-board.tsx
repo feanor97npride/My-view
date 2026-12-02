@@ -136,7 +136,6 @@ export default function FinanceBoard({
     [transactions, scopeView],
   );
 
-  // Full-month summary (for PJ vs PF comparison card) and scoped summary (for KPIs/charts)
   const fullSummary = useMemo(() => summarizeMonth(transactions, month), [transactions, month]);
   const summary = useMemo(() => summarizeMonth(scopedTransactions, month), [scopedTransactions, month]);
   const trend = useMemo(() => buildMonthlyTrend(scopedTransactions, month, 6), [scopedTransactions, month]);
@@ -418,43 +417,87 @@ export default function FinanceBoard({
     () => Math.max(100, ...trend.flatMap((p) => [p.incomeCents, p.expenseCents])),
     [trend],
   );
+  const hasTrendData = useMemo(
+    () => trend.some((p) => p.incomeCents > 0 || p.expenseCents > 0),
+    [trend],
+  );
 
   const quickCategories = qType === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   const modalCategories = mType === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 pb-6">
-      {/* Header */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-mute">
-            Gestão Financeira
-          </p>
-          <h1 className="text-2xl font-bold tracking-tight text-ink">Meu Financeiro</h1>
-          <p className="text-sm text-mute">
-            Controle simples de entradas PF/PJ, saídas e orçamento mensal com lançamento manual rápido.
-          </p>
+    <main className="page-enter mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:px-8 md:py-7 xl:px-10">
+      {/* Header: Title + Primary Actions */}
+      <header className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <span className="kicker">Gestão Financeira</span>
+            <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              Meu Financeiro
+            </h1>
+            <p className="mt-0.5 text-sm text-mute">
+              Entradas PF e PJ, saídas e orçamento mensal com lançamento manual rápido.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={monthTransactions.length === 0}
+              className="btn spring-btn text-xs sm:text-sm disabled:cursor-not-allowed disabled:opacity-45"
+              title="Baixar lançamentos do mês em CSV"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              Exportar CSV
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openCreateModal("expense")}
+              className="btn btn-primary spring-btn flex-1 text-xs sm:flex-none sm:text-sm"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              Novo lançamento
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Filter & Month Control Bar */}
+        <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-card p-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
           {/* Global PF/PJ Scope Switcher */}
-          <div className="inline-flex items-center rounded-xl border border-line bg-card p-1 text-xs font-semibold shadow-xs">
+          <div
+            role="tablist"
+            aria-label="Filtrar perfil financeiro"
+            className="grid grid-cols-3 rounded-xl border border-line bg-bg p-1 text-xs font-semibold sm:inline-flex"
+          >
             {(
               [
-                ["all", "Tudo"],
-                ["pf", "PF"],
-                ["pj", "PJ"],
+                ["all", "Visão Geral"],
+                ["pf", "Somente PF"],
+                ["pj", "Somente PJ"],
               ] as const
             ).map(([key, label]) => (
               <button
                 key={key}
                 type="button"
+                role="tab"
+                aria-selected={scopeView === key}
                 onClick={() => {
                   setScopeView(key);
                   setListFilter("all");
                 }}
-                className={`cursor-pointer rounded-lg px-2.5 py-1.5 transition-colors ${
-                  scopeView === key ? "bg-primary text-on-primary" : "text-mute hover:text-ink"
+                className={`spring-btn cursor-pointer rounded-lg px-3 py-1.5 transition-colors ${
+                  scopeView === key
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "text-mute hover:text-ink"
                 }`}
               >
                 {label}
@@ -462,98 +505,81 @@ export default function FinanceBoard({
             ))}
           </div>
 
-          {/* Month selector */}
-          <div className="inline-flex items-center rounded-xl border border-line bg-card p-1 shadow-xs">
-            <button
-              type="button"
-              onClick={() => fetchMonth(shiftMonthKey(month, -1))}
-              disabled={loadingMonth}
-              aria-label="Mês anterior"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-bg hover:text-ink disabled:opacity-40"
-            >
-              ←
-            </button>
-            <span className="min-w-[132px] px-2 text-center text-sm font-semibold text-ink">
-              {formatMonthLabel(month)}
-            </span>
-            <button
-              type="button"
-              onClick={() => fetchMonth(shiftMonthKey(month, 1))}
-              disabled={loadingMonth}
-              aria-label="Próximo mês"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-bg hover:text-ink disabled:opacity-40"
-            >
-              →
-            </button>
+          {/* Month Selector */}
+          <div className="flex items-center justify-between gap-2 sm:justify-end">
+            {month !== currentMonthKey() && (
+              <button
+                type="button"
+                onClick={() => fetchMonth(currentMonthKey())}
+                className="btn spring-btn py-1.5 text-xs"
+              >
+                Mês atual
+              </button>
+            )}
+            <div className="inline-flex flex-1 items-center justify-between rounded-xl border border-line bg-bg p-1 sm:flex-none">
+              <button
+                type="button"
+                onClick={() => fetchMonth(shiftMonthKey(month, -1))}
+                disabled={loadingMonth}
+                aria-label="Mês anterior"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-card hover:text-ink disabled:opacity-40"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+              <span className="min-w-[138px] px-2 text-center text-sm font-semibold text-ink">
+                {formatMonthLabel(month)}
+              </span>
+              <button
+                type="button"
+                onClick={() => fetchMonth(shiftMonthKey(month, 1))}
+                disabled={loadingMonth}
+                aria-label="Próximo mês"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-card hover:text-ink disabled:opacity-40"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </button>
+            </div>
           </div>
-
-          {month !== currentMonthKey() && (
-            <button
-              type="button"
-              onClick={() => fetchMonth(currentMonthKey())}
-              className="btn min-h-10 px-3 text-xs"
-            >
-              Mês atual
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={monthTransactions.length === 0}
-            className="btn min-h-10 px-3 text-xs disabled:opacity-40"
-            title="Baixar lançamentos do mês em CSV"
-          >
-            Exportar CSV
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openCreateModal("expense")}
-            className="btn-primary spring-btn min-h-10 px-4 text-sm font-semibold"
-          >
-            + Novo lançamento
-          </button>
         </div>
       </header>
 
       {/* Alerts / Toast */}
       {error && (
-        <div className="flex items-center justify-between rounded-xl border border-[var(--red-fg)]/30 bg-[var(--red-bg)] px-4 py-2.5 text-sm text-[var(--red-fg)]">
+        <div className="toast-enter flex items-center justify-between gap-3 rounded-xl border border-[var(--red-fg)]/30 bg-[var(--red-bg)] px-4 py-3 text-sm text-[var(--red-fg)]">
           <span>{error}</span>
-          <button type="button" onClick={() => setError(null)} className="ml-3 font-semibold hover:underline">
+          <button type="button" onClick={() => setError(null)} className="cursor-pointer font-semibold hover:underline">
             Fechar
           </button>
         </div>
       )}
       {toast && (
-        <div className="rounded-xl border border-[var(--green-fg)]/30 bg-[var(--green-bg)] px-4 py-2.5 text-sm font-medium text-[var(--green-fg)]">
+        <div className="toast-enter rounded-xl border border-[var(--green-fg)]/30 bg-[var(--green-bg)] px-4 py-3 text-sm font-medium text-[var(--green-fg)]">
           ✓ {toast}
         </div>
       )}
 
       {/* 4 KPI Cards */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Resumo financeiro" className="spring-card spring-d1 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
         {/* Balance */}
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-mute">
-              Saldo do mês {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : ""}
+        <div className="card bento-card flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-mute">
+              Saldo {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : "do mês"}
             </span>
-            {summary.savingsRate !== null && (
-              <span
-                className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                style={{
-                  background: summary.balanceCents >= 0 ? "var(--green-bg)" : "var(--red-bg)",
-                  color: summary.balanceCents >= 0 ? "var(--green-fg)" : "var(--red-fg)",
-                }}
-              >
+            {summary.savingsRate !== null ? (
+              <span className={`chip ${summary.balanceCents >= 0 ? "chip-green" : "chip-red"}`}>
                 {summary.savingsRate >= 0 ? `+${summary.savingsRate}%` : `${summary.savingsRate}%`}
               </span>
+            ) : (
+              <span className="chip chip-slate">Consolidado</span>
             )}
           </div>
           <p
-            className="mt-2 text-2xl font-bold tracking-tight"
+            className="mt-3 font-display text-2xl font-bold tracking-tight tabular-nums sm:text-[26px]"
             style={{
               color:
                 summary.balanceCents > 0
@@ -565,109 +591,96 @@ export default function FinanceBoard({
           >
             {formatCurrencyBRL(summary.balanceCents)}
           </p>
-          <p className="mt-1 text-xs text-mute">
+          <p className="mt-1.5 text-xs text-mute">
             {summary.transactionCount} {summary.transactionCount === 1 ? "lançamento" : "lançamentos"} em{" "}
             {formatMonthLabel(month)}
           </p>
         </div>
 
         {/* Income */}
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-mute">
+        <div className="card bento-card flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-mute">
               Receitas {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : ""}
             </span>
-            <span
-              className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-              style={{ background: "var(--green-bg)", color: "var(--green-fg)" }}
-            >
-              Entradas
-            </span>
+            <span className="chip chip-green">Entradas</span>
           </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-ink">
+          <p className="mt-3 font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-[26px]">
             {formatCurrencyBRL(summary.incomeCents)}
           </p>
-          <p className="mt-1 text-xs text-mute">
-            Recebido: {formatCurrencyBRL(summary.paidIncomeCents)}
+          <p className="mt-1.5 text-xs text-mute">
+            Recebido: <strong className="font-semibold text-ink">{formatCurrencyBRL(summary.paidIncomeCents)}</strong>
             {summary.pendingIncomeCents > 0 && ` · A receber: ${formatCurrencyBRL(summary.pendingIncomeCents)}`}
           </p>
         </div>
 
         {/* Expenses */}
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-mute">
+        <div className="card bento-card flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-mute">
               Despesas {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : ""}
             </span>
-            <span
-              className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-              style={{ background: "var(--red-bg)", color: "var(--red-fg)" }}
-            >
-              Saídas
-            </span>
+            <span className="chip chip-red">Saídas</span>
           </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-ink">
+          <p className="mt-3 font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-[26px]">
             {formatCurrencyBRL(summary.expenseCents)}
           </p>
-          <p className="mt-1 text-xs text-mute">
-            Pago: {formatCurrencyBRL(summary.paidExpenseCents)}
+          <p className="mt-1.5 text-xs text-mute">
+            Pago: <strong className="font-semibold text-ink">{formatCurrencyBRL(summary.paidExpenseCents)}</strong>
             {summary.pendingExpenseCents > 0 && ` · Pendente: ${formatCurrencyBRL(summary.pendingExpenseCents)}`}
           </p>
         </div>
 
         {/* Monthly Budget */}
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-mute">Teto de gastos</span>
+        <div className="card bento-card flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-mute">Teto de gastos</span>
             <button
               type="button"
               onClick={() => {
                 setBudgetDraft(budgetCents > 0 ? (budgetCents / 100).toFixed(2).replace(".", ",") : "");
                 setEditingBudget((v) => !v);
               }}
-              className="cursor-pointer text-xs font-medium text-primary hover:underline"
+              className="cursor-pointer text-xs font-semibold text-primary hover:underline"
             >
               {editingBudget ? "Cancelar" : budgetCents > 0 ? "Ajustar" : "Definir"}
             </button>
           </div>
 
           {editingBudget ? (
-            <form onSubmit={handleSaveBudget} className="mt-2 flex items-center gap-1.5">
+            <form onSubmit={handleSaveBudget} className="mt-3 flex items-center gap-2">
               <input
                 type="text"
                 inputMode="decimal"
                 placeholder="Ex.: 4000,00"
                 value={budgetDraft}
                 onChange={(e) => setBudgetDraft(e.target.value)}
-                className="w-full rounded-lg border border-line bg-bg px-2.5 py-1.5 text-sm text-ink outline-none focus:border-primary"
+                className="h-10 w-full rounded-lg border border-line-strong bg-bg px-3 text-sm text-ink outline-none focus:border-primary"
                 autoFocus
               />
               <button
                 type="submit"
                 disabled={savingBudget}
-                className="btn-primary shrink-0 px-3 py-1.5 text-xs font-semibold"
+                className="btn btn-primary spring-btn h-10 shrink-0 px-3.5 text-xs"
               >
-                {savingBudget ? "..." : "OK"}
+                {savingBudget ? "..." : "Salvar"}
               </button>
             </form>
           ) : budgetCents > 0 ? (
             <>
-              <div className="mt-2 flex items-baseline justify-between gap-2">
-                <p className="text-xl font-bold tracking-tight text-ink">{formatCurrencyBRL(budgetCents)}</p>
+              <div className="mt-3 flex items-baseline justify-between gap-2">
+                <p className="font-display text-xl font-bold tracking-tight text-ink tabular-nums sm:text-2xl">
+                  {formatCurrencyBRL(budgetCents)}
+                </p>
                 <span
-                  className="text-xs font-semibold"
-                  style={{
-                    color: budgetOver
-                      ? "var(--red-fg)"
-                      : budgetPercent >= 80
-                        ? "var(--amber-fg)"
-                        : "var(--green-fg)",
-                  }}
+                  className={`chip ${
+                    budgetOver ? "chip-red" : budgetPercent >= 80 ? "chip-amber" : "chip-green"
+                  }`}
                 >
-                  {Math.round((summary.expenseCents / budgetCents) * 100)}% usado
+                  {Math.round((summary.expenseCents / budgetCents) * 100)}%
                 </span>
               </div>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-bg">
+              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-bg">
                 <div
                   className="h-full rounded-full transition-all duration-300"
                   style={{
@@ -687,9 +700,9 @@ export default function FinanceBoard({
               </p>
             </>
           ) : (
-            <div className="mt-2">
-              <p className="text-sm font-medium text-ink">Sem limite definido</p>
-              <p className="mt-1 text-xs text-mute">
+            <div className="mt-3">
+              <p className="font-display text-base font-bold text-ink">Sem limite definido</p>
+              <p className="mt-1 text-xs leading-relaxed text-mute">
                 Defina um teto mensal para acompanhar seu ritmo de gastos.
               </p>
             </div>
@@ -698,26 +711,26 @@ export default function FinanceBoard({
       </section>
 
       {/* Dedicated PJ vs PF Received Breakdown */}
-      <section className="rounded-2xl border border-line bg-card p-4 shadow-xs">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <section className="card spring-card spring-d2">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-sm font-semibold text-ink">Recebidos PJ × Recebidos PF</h2>
+            <h2 className="font-display text-base font-bold text-ink">Recebidos PJ × Recebidos PF</h2>
             <p className="text-xs text-mute">
               Separação das entradas de {formatMonthLabel(month)} entre Pessoa Jurídica e Pessoa Física
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
             <button
               type="button"
               onClick={() => openCreateModal("income", "pj")}
-              className="cursor-pointer rounded-xl border border-line bg-bg px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary/50 hover:text-primary"
+              className="btn spring-btn py-2 text-xs"
             >
               + Recebido PJ
             </button>
             <button
               type="button"
               onClick={() => openCreateModal("income", "pf")}
-              className="cursor-pointer rounded-xl border border-line bg-bg px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-[var(--teal-fg)]/50 hover:text-[var(--teal-fg)]"
+              className="btn spring-btn py-2 text-xs"
             >
               + Recebido PF
             </button>
@@ -725,72 +738,60 @@ export default function FinanceBoard({
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {/* PJ Card */}
+          {/* PJ Tile */}
           <button
             type="button"
             onClick={() => {
               setScopeView("all");
               setListFilter((cur) => (cur === "income_pj" ? "all" : "income_pj"));
             }}
-            className={`cursor-pointer rounded-xl border p-3.5 text-left transition-all ${
-              listFilter === "income_pj"
-                ? "border-primary bg-primary-soft/60 ring-1 ring-primary/30"
-                : "border-line bg-bg/60 hover:border-primary/40"
+            className={`kpi-tile cursor-pointer p-4 text-left ${
+              listFilter === "income_pj" ? "!border-primary !bg-primary-soft/60 ring-1 ring-primary/30" : ""
             }`}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
-                <span
-                  className="rounded-md px-2 py-0.5 text-[11px] font-bold"
-                  style={{ background: "var(--blue-bg)", color: "var(--blue-fg)" }}
-                >
-                  PJ
-                </span>
+                <span className="chip chip-blue">PJ</span>
                 Recebidos Pessoa Jurídica
               </span>
-              <span className="text-xs font-semibold text-mute">{pjIncomePercent}%</span>
+              <span className="font-mono text-xs font-semibold text-mute">{pjIncomePercent}%</span>
             </div>
-            <p className="mt-2 text-xl font-bold tracking-tight text-ink">
+            <p className="mt-2.5 font-display text-2xl font-bold tracking-tight text-ink tabular-nums">
               {formatCurrencyBRL(fullSummary.incomePjCents)}
             </p>
             <p className="mt-1 text-xs text-mute">
-              Recebido: <strong className="text-ink">{formatCurrencyBRL(fullSummary.paidIncomePjCents)}</strong>
+              Recebido: <strong className="font-semibold text-ink">{formatCurrencyBRL(fullSummary.paidIncomePjCents)}</strong>
               {fullSummary.pendingIncomePjCents > 0 && (
                 <> · A receber: {formatCurrencyBRL(fullSummary.pendingIncomePjCents)}</>
               )}
             </p>
           </button>
 
-          {/* PF Card */}
+          {/* PF Tile */}
           <button
             type="button"
             onClick={() => {
               setScopeView("all");
               setListFilter((cur) => (cur === "income_pf" ? "all" : "income_pf"));
             }}
-            className={`cursor-pointer rounded-xl border p-3.5 text-left transition-all ${
+            className={`kpi-tile cursor-pointer p-4 text-left ${
               listFilter === "income_pf"
-                ? "border-[var(--teal-fg)] bg-[var(--teal-bg)]/40 ring-1 ring-[var(--teal-fg)]/30"
-                : "border-line bg-bg/60 hover:border-[var(--teal-fg)]/40"
+                ? "!border-[var(--teal-fg)] !bg-[var(--teal-bg)]/45 ring-1 ring-[var(--teal-fg)]/30"
+                : ""
             }`}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
-                <span
-                  className="rounded-md px-2 py-0.5 text-[11px] font-bold"
-                  style={{ background: "var(--teal-bg)", color: "var(--teal-fg)" }}
-                >
-                  PF
-                </span>
+                <span className="chip chip-teal">PF</span>
                 Recebidos Pessoa Física
               </span>
-              <span className="text-xs font-semibold text-mute">{pfIncomePercent}%</span>
+              <span className="font-mono text-xs font-semibold text-mute">{pfIncomePercent}%</span>
             </div>
-            <p className="mt-2 text-xl font-bold tracking-tight text-ink">
+            <p className="mt-2.5 font-display text-2xl font-bold tracking-tight text-ink tabular-nums">
               {formatCurrencyBRL(fullSummary.incomePfCents)}
             </p>
             <p className="mt-1 text-xs text-mute">
-              Recebido: <strong className="text-ink">{formatCurrencyBRL(fullSummary.paidIncomePfCents)}</strong>
+              Recebido: <strong className="font-semibold text-ink">{formatCurrencyBRL(fullSummary.paidIncomePfCents)}</strong>
               {fullSummary.pendingIncomePfCents > 0 && (
                 <> · A receber: {formatCurrencyBRL(fullSummary.pendingIncomePfCents)}</>
               )}
@@ -800,7 +801,7 @@ export default function FinanceBoard({
 
         {/* Proportional PJ vs PF Bar */}
         {fullSummary.incomeCents > 0 && (
-          <div className="mt-3">
+          <div className="mt-3.5">
             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-bg">
               {pjIncomePercent > 0 && (
                 <div
@@ -822,19 +823,19 @@ export default function FinanceBoard({
       </section>
 
       {/* Quick Manual Entry Bar */}
-      <section className="rounded-2xl border border-line bg-card p-4 shadow-xs">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-ink">Lançamento rápido</span>
-            <span className="text-xs text-mute">Adicione uma movimentação manual em segundos</span>
+      <section className="card spring-card spring-d2">
+        <div className="mb-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-display text-base font-bold text-ink">Lançamento rápido</h2>
+            <p className="text-xs text-mute">Adicione uma movimentação manual em segundos</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {/* PF / PJ toggle */}
-            <div className="inline-flex rounded-xl border border-line bg-bg p-0.5 text-xs font-semibold">
+            <div className="inline-flex rounded-lg border border-line bg-bg p-0.5 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setQScope("pf")}
-                className={`cursor-pointer rounded-lg px-2.5 py-1.5 transition-colors ${
+                className={`cursor-pointer rounded-md px-3 py-1.5 transition-colors ${
                   qScope === "pf"
                     ? "bg-[var(--teal-bg)] text-[var(--teal-fg)]"
                     : "text-mute hover:text-ink"
@@ -845,7 +846,7 @@ export default function FinanceBoard({
               <button
                 type="button"
                 onClick={() => setQScope("pj")}
-                className={`cursor-pointer rounded-lg px-2.5 py-1.5 transition-colors ${
+                className={`cursor-pointer rounded-md px-3 py-1.5 transition-colors ${
                   qScope === "pj"
                     ? "bg-[var(--blue-bg)] text-[var(--blue-fg)]"
                     : "text-mute hover:text-ink"
@@ -856,11 +857,11 @@ export default function FinanceBoard({
             </div>
 
             {/* Expense / Income toggle */}
-            <div className="inline-flex rounded-xl border border-line bg-bg p-0.5 text-xs font-semibold">
+            <div className="inline-flex flex-1 rounded-lg border border-line bg-bg p-0.5 text-xs font-semibold sm:flex-none">
               <button
                 type="button"
                 onClick={() => switchQuickType("expense")}
-                className={`cursor-pointer rounded-lg px-3 py-1.5 transition-colors ${
+                className={`flex-1 cursor-pointer rounded-md px-3 py-1.5 transition-colors sm:flex-none ${
                   qType === "expense"
                     ? "bg-[var(--red-bg)] text-[var(--red-fg)]"
                     : "text-mute hover:text-ink"
@@ -871,7 +872,7 @@ export default function FinanceBoard({
               <button
                 type="button"
                 onClick={() => switchQuickType("income")}
-                className={`cursor-pointer rounded-lg px-3 py-1.5 transition-colors ${
+                className={`flex-1 cursor-pointer rounded-md px-3 py-1.5 transition-colors sm:flex-none ${
                   qType === "income"
                     ? "bg-[var(--green-bg)] text-[var(--green-fg)]"
                     : "text-mute hover:text-ink"
@@ -883,7 +884,7 @@ export default function FinanceBoard({
           </div>
         </div>
 
-        <form onSubmit={handleQuickSubmit} className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+        <form onSubmit={handleQuickSubmit} className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
           <input
             type="text"
             placeholder={
@@ -895,9 +896,9 @@ export default function FinanceBoard({
             }
             value={qTitle}
             onChange={(e) => setQTitle(e.target.value)}
-            className="rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-ink outline-none transition-colors focus:border-primary sm:col-span-5"
+            className="h-11 rounded-lg border border-line bg-bg px-3.5 text-sm text-ink outline-none transition-colors focus:border-primary md:col-span-5"
           />
-          <div className="relative sm:col-span-2">
+          <div className="relative md:col-span-2">
             <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-semibold text-mute">
               R$
             </span>
@@ -907,14 +908,14 @@ export default function FinanceBoard({
               placeholder="0,00"
               value={qAmount}
               onChange={(e) => setQAmount(e.target.value)}
-              className="w-full rounded-xl border border-line bg-bg py-2.5 pr-3 pl-9 text-sm text-ink outline-none transition-colors focus:border-primary"
+              className="h-11 w-full rounded-lg border border-line bg-bg pr-3 pl-9 text-sm text-ink outline-none transition-colors focus:border-primary"
             />
           </div>
           <select
             value={qCategory}
             onChange={(e) => setQCategory(e.target.value)}
             aria-label="Categoria"
-            className="rounded-xl border border-line bg-bg px-3 py-2.5 text-sm text-ink outline-none transition-colors focus:border-primary sm:col-span-3"
+            className="h-11 rounded-lg border border-line bg-bg px-3 text-sm text-ink outline-none transition-colors focus:border-primary md:col-span-3"
           >
             {quickCategories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -925,7 +926,7 @@ export default function FinanceBoard({
           <button
             type="submit"
             disabled={qSaving}
-            className="btn-primary spring-btn min-h-11 px-4 text-sm font-semibold sm:col-span-2"
+            className="btn btn-primary spring-btn h-11 w-full md:col-span-2"
           >
             {qSaving ? "Salvando..." : "Adicionar"}
           </button>
@@ -933,19 +934,19 @@ export default function FinanceBoard({
       </section>
 
       {/* Analytics Row: Category Breakdown + 6-Month Trend */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <section className="spring-card spring-d3 grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Expenses by Category */}
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-xs">
-          <div className="mb-3 flex items-center justify-between">
+        <div className="card bento-card">
+          <div className="mb-3.5 flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-ink">Despesas por categoria</h2>
+              <h2 className="font-display text-base font-bold text-ink">Despesas por categoria</h2>
               <p className="text-xs text-mute">Clique em uma categoria para filtrar o extrato</p>
             </div>
             {categoryFilter && (
               <button
                 type="button"
                 onClick={() => setCategoryFilter(null)}
-                className="cursor-pointer text-xs font-medium text-primary hover:underline"
+                className="cursor-pointer text-xs font-semibold text-primary hover:underline"
               >
                 Limpar filtro
               </button>
@@ -953,11 +954,14 @@ export default function FinanceBoard({
           </div>
 
           {summary.expenseByCategory.length === 0 ? (
-            <div className="flex h-40 items-center justify-center rounded-xl border border-dashed border-line text-center text-xs text-mute">
-              Nenhuma despesa lançada em {formatMonthLabel(month)}.
+            <div className="flex h-44 flex-col items-center justify-center rounded-xl border border-dashed border-line bg-bg/50 px-4 text-center">
+              <p className="text-sm font-medium text-ink">Nenhuma despesa em {formatMonthLabel(month)}</p>
+              <p className="mt-1 text-xs text-mute">
+                Quando você registrar saídas, o ranking por categoria aparece aqui.
+              </p>
             </div>
           ) : (
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-2">
               {summary.expenseByCategory.slice(0, 7).map((cat) => {
                 const active = categoryFilter === cat.category;
                 return (
@@ -965,20 +969,20 @@ export default function FinanceBoard({
                     key={cat.category}
                     type="button"
                     onClick={() => setCategoryFilter(active ? null : cat.category)}
-                    className={`w-full cursor-pointer rounded-xl p-2 text-left transition-colors ${
+                    className={`w-full cursor-pointer rounded-xl p-2.5 text-left transition-colors ${
                       active ? "bg-primary-soft ring-1 ring-primary/40" : "hover:bg-bg"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="flex items-center gap-2 font-medium text-ink">
+                      <span className="flex items-center gap-2 font-semibold text-ink">
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ background: cat.color }}
                         />
                         {cat.label}
-                        <span className="text-[11px] text-mute">({cat.count})</span>
+                        <span className="font-normal text-mute">({cat.count})</span>
                       </span>
-                      <span className="font-semibold text-ink">
+                      <span className="font-semibold text-ink tabular-nums">
                         {formatCurrencyBRL(cat.totalCents)}{" "}
                         <span className="font-normal text-mute">({cat.percent}%)</span>
                       </span>
@@ -997,76 +1001,85 @@ export default function FinanceBoard({
         </div>
 
         {/* 6-Month Cashflow Chart */}
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-xs">
-          <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="card bento-card flex flex-col justify-between">
+          <div className="mb-3.5 flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-ink">Fluxo dos últimos 6 meses</h2>
+              <h2 className="font-display text-base font-bold text-ink">Fluxo dos últimos 6 meses</h2>
               <p className="text-xs text-mute">Clique em um mês para abrir seus lançamentos</p>
             </div>
-            <div className="flex items-center gap-3 text-[11px] text-mute">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--green-fg)" }} />
+            <div className="flex items-center gap-3 text-xs text-mute">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: "var(--green-fg)" }} />
                 Receitas
               </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--red-fg)" }} />
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: "var(--red-fg)" }} />
                 Despesas
               </span>
             </div>
           </div>
 
-          <div className="grid h-44 grid-cols-6 items-end gap-2 pt-3">
-            {trend.map((pt) => {
-              const incH = Math.round((pt.incomeCents / maxTrendCents) * 100);
-              const expH = Math.round((pt.expenseCents / maxTrendCents) * 100);
-              const isCurrent = pt.monthKey === month;
-              return (
-                <button
-                  key={pt.monthKey}
-                  type="button"
-                  onClick={() => {
-                    if (pt.monthKey !== month) fetchMonth(pt.monthKey);
-                  }}
-                  title={`${formatMonthLabel(pt.monthKey)}\nReceitas: ${formatCurrencyBRL(pt.incomeCents)}\nDespesas: ${formatCurrencyBRL(pt.expenseCents)}\nSaldo: ${formatCurrencyBRL(pt.balanceCents)}`}
-                  className={`group flex h-full cursor-pointer flex-col items-center justify-end gap-1.5 rounded-xl p-1.5 transition-colors ${
-                    isCurrent ? "bg-primary-soft/70 ring-1 ring-primary/30" : "hover:bg-bg"
-                  }`}
-                >
-                  <div className="flex h-28 w-full items-end justify-center gap-1">
-                    <div
-                      className="w-3 rounded-t-md transition-all duration-300 sm:w-4"
-                      style={{
-                        height: `${pt.incomeCents > 0 ? Math.max(6, incH) : 2}%`,
-                        background: pt.incomeCents > 0 ? "var(--green-fg)" : "var(--line)",
-                        opacity: pt.incomeCents > 0 ? 0.9 : 0.45,
-                      }}
-                    />
-                    <div
-                      className="w-3 rounded-t-md transition-all duration-300 sm:w-4"
-                      style={{
-                        height: `${pt.expenseCents > 0 ? Math.max(6, expH) : 2}%`,
-                        background: pt.expenseCents > 0 ? "var(--red-fg)" : "var(--line)",
-                        opacity: pt.expenseCents > 0 ? 0.85 : 0.45,
-                      }}
-                    />
-                  </div>
-                  <span
-                    className={`text-[11px] font-medium ${
-                      isCurrent ? "font-bold text-primary" : "text-mute group-hover:text-ink"
+          <div className="relative rounded-xl border border-line/70 bg-bg/40 p-2.5">
+            {!hasTrendData && (
+              <p className="pointer-events-none absolute inset-x-0 top-10 text-center text-xs text-mute">
+                Sem movimentações nos últimos 6 meses
+              </p>
+            )}
+            <div className="grid h-40 grid-cols-6 items-end gap-1.5 sm:gap-2">
+              {trend.map((pt) => {
+                const incH = Math.round((pt.incomeCents / maxTrendCents) * 100);
+                const expH = Math.round((pt.expenseCents / maxTrendCents) * 100);
+                const isCurrent = pt.monthKey === month;
+                return (
+                  <button
+                    key={pt.monthKey}
+                    type="button"
+                    onClick={() => {
+                      if (pt.monthKey !== month) fetchMonth(pt.monthKey);
+                    }}
+                    title={`${formatMonthLabel(pt.monthKey)}\nReceitas: ${formatCurrencyBRL(pt.incomeCents)}\nDespesas: ${formatCurrencyBRL(pt.expenseCents)}\nSaldo: ${formatCurrencyBRL(pt.balanceCents)}`}
+                    className={`group flex h-full cursor-pointer flex-col items-center justify-end gap-2 rounded-xl px-1 py-2 transition-colors ${
+                      isCurrent
+                        ? "bg-card shadow-xs ring-1 ring-primary/35"
+                        : "hover:bg-card/70"
                     }`}
                   >
-                    {pt.label}
-                  </span>
-                </button>
-              );
-            })}
+                    <div className="flex h-24 w-full items-end justify-center gap-1 border-b border-line/70 pb-1">
+                      <div
+                        className="w-2.5 rounded-t-sm transition-all duration-300 sm:w-3.5"
+                        style={{
+                          height: `${pt.incomeCents > 0 ? Math.max(8, incH) : 3}%`,
+                          background: pt.incomeCents > 0 ? "var(--green-fg)" : "var(--line-strong)",
+                          opacity: pt.incomeCents > 0 ? 0.92 : 0.4,
+                        }}
+                      />
+                      <div
+                        className="w-2.5 rounded-t-sm transition-all duration-300 sm:w-3.5"
+                        style={{
+                          height: `${pt.expenseCents > 0 ? Math.max(8, expH) : 3}%`,
+                          background: pt.expenseCents > 0 ? "var(--red-fg)" : "var(--line-strong)",
+                          opacity: pt.expenseCents > 0 ? 0.88 : 0.4,
+                        }}
+                      />
+                    </div>
+                    <span
+                      className={`font-mono text-[11px] ${
+                        isCurrent ? "font-bold text-primary" : "font-medium text-mute group-hover:text-ink"
+                      }`}
+                    >
+                      {pt.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>
 
       {/* Transactions List */}
-      <section className="rounded-2xl border border-line bg-card p-4 shadow-xs">
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <section className="card spring-card spring-d3">
+        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
@@ -1081,22 +1094,22 @@ export default function FinanceBoard({
                 key={key}
                 type="button"
                 onClick={() => setListFilter(key)}
-                className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`spring-btn cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   listFilter === key
-                    ? "bg-primary text-on-primary"
-                    : "border border-line bg-bg text-mute hover:text-ink"
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "border border-line bg-bg text-mute hover:border-primary/40 hover:text-ink"
                 }`}
               >
                 {label}
               </button>
             ))}
             {categoryFilter && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary-soft px-3 py-1 text-xs font-semibold text-primary">
+              <span className="chip chip-primary inline-flex items-center gap-1">
                 {getCategoryMeta(categoryFilter).label}
                 <button
                   type="button"
                   onClick={() => setCategoryFilter(null)}
-                  className="ml-0.5 cursor-pointer hover:opacity-70"
+                  className="ml-0.5 cursor-pointer hover:opacity-75"
                   aria-label="Remover filtro de categoria"
                 >
                   ×
@@ -1110,23 +1123,23 @@ export default function FinanceBoard({
             placeholder="Buscar descrição, PJ/PF, categoria..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-xl border border-line bg-bg px-3.5 py-2 text-sm text-ink outline-none focus:border-primary sm:w-64"
+            className="h-10 w-full rounded-lg border border-line bg-bg px-3.5 text-sm text-ink outline-none transition-colors focus:border-primary lg:w-72"
           />
         </div>
 
         {loadingMonth ? (
           <div className="py-12 text-center text-sm text-mute">Carregando lançamentos...</div>
         ) : filteredTransactions.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line py-12 text-center">
-            <p className="text-sm font-semibold text-ink">Nenhum lançamento encontrado</p>
-            <p className="mt-1 max-w-sm text-xs text-mute">
-              Use a barra de lançamento rápido acima ou clique em &ldquo;+ Novo lançamento&rdquo; para começar a
-              registrar suas movimentações de {formatMonthLabel(month)}.
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-bg/40 px-4 py-12 text-center">
+            <p className="font-display text-base font-bold text-ink">Nenhum lançamento encontrado</p>
+            <p className="mt-1 max-w-sm text-xs leading-relaxed text-mute">
+              Use a barra de lançamento rápido acima ou clique no botão abaixo para registrar suas movimentações de{" "}
+              {formatMonthLabel(month)}.
             </p>
             <button
               type="button"
               onClick={() => openCreateModal("expense")}
-              className="btn-primary mt-4 px-4 py-2 text-xs font-semibold"
+              className="btn btn-primary spring-btn mt-4 text-xs"
             >
               + Registrar primeiro lançamento
             </button>
@@ -1139,63 +1152,51 @@ export default function FinanceBoard({
               return (
                 <li
                   key={tx.id}
-                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 items-start gap-3">
                     <span
-                      className="mt-1 h-3 w-3 shrink-0 rounded-full"
+                      className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ background: meta.color }}
                       title={meta.label}
                     />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-sm font-semibold text-ink">{tx.title}</span>
-                        <span
-                          className="rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase"
-                          style={
-                            tx.scope === "pj"
-                              ? { background: "var(--blue-bg)", color: "var(--blue-fg)" }
-                              : { background: "var(--teal-bg)", color: "var(--teal-fg)" }
-                          }
-                        >
+                        <span className={`chip ${tx.scope === "pj" ? "chip-blue" : "chip-teal"}`}>
                           {tx.scope === "pj" ? "PJ" : "PF"}
                         </span>
-                        <span className="rounded-md bg-bg px-2 py-0.5 text-[11px] font-medium text-mute">
-                          {meta.label}
-                        </span>
+                        <span className="chip chip-slate">{meta.label}</span>
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-mute">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-mute">
                         <span>{formatDateBr(tx.date)}</span>
                         <span>·</span>
                         <span>{getPaymentMethodLabel(tx.paymentMethod)}</span>
                         {tx.notes && (
                           <>
                             <span>·</span>
-                            <span className="max-w-[260px] truncate">{tx.notes}</span>
+                            <span className="max-w-[280px] truncate">{tx.notes}</span>
                           </>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2.5 pl-6 sm:justify-end sm:pl-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 pl-5 sm:flex-nowrap sm:justify-end sm:pl-0">
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={() => toggleStatus(tx)}
                       title="Clique para alternar entre Pago e Pendente"
-                      className="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-opacity hover:opacity-80 disabled:opacity-40"
-                      style={
-                        tx.status === "paid"
-                          ? { background: "var(--green-bg)", color: "var(--green-fg)" }
-                          : { background: "var(--amber-bg)", color: "var(--amber-fg)" }
-                      }
+                      className={`chip cursor-pointer transition-opacity hover:opacity-80 disabled:opacity-40 ${
+                        tx.status === "paid" ? "chip-green" : "chip-amber"
+                      }`}
                     >
                       {tx.status === "paid" ? (tx.type === "income" ? "Recebido" : "Pago") : "Pendente"}
                     </button>
 
                     <span
-                      className="min-w-[104px] text-right text-sm font-bold tabular-nums"
+                      className="min-w-[108px] text-right font-display text-sm font-bold tabular-nums"
                       style={{ color: tx.type === "income" ? "var(--green-fg)" : "var(--ink)" }}
                     >
                       {tx.type === "income" ? "+" : "−"} {formatCurrencyBRL(tx.amountCents)}
@@ -1207,7 +1208,7 @@ export default function FinanceBoard({
                         disabled={isBusy}
                         onClick={() => openEditModal(tx)}
                         aria-label="Editar lançamento"
-                        className="cursor-pointer rounded-lg px-2 py-1 text-xs font-medium text-mute transition-colors hover:bg-bg hover:text-ink"
+                        className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold text-mute transition-colors hover:bg-bg hover:text-ink"
                       >
                         Editar
                       </button>
@@ -1216,7 +1217,7 @@ export default function FinanceBoard({
                         disabled={isBusy}
                         onClick={() => handleDelete(tx)}
                         aria-label="Excluir lançamento"
-                        className="cursor-pointer rounded-lg px-2 py-1 text-xs font-medium text-mute transition-colors hover:bg-[var(--red-bg)] hover:text-[var(--red-fg)]"
+                        className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold text-mute transition-colors hover:bg-[var(--red-bg)] hover:text-[var(--red-fg)]"
                       >
                         Excluir
                       </button>
@@ -1237,15 +1238,15 @@ export default function FinanceBoard({
             if (e.target === e.currentTarget) setModalOpen(false);
           }}
         >
-          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-line bg-card p-5 shadow-xl sm:rounded-2xl">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-line bg-card p-5 shadow-xl sm:rounded-2xl sm:p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-ink">
+              <h2 className="font-display text-lg font-bold text-ink">
                 {editingTx ? "Editar lançamento" : "Novo lançamento"}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-mute hover:bg-bg hover:text-ink"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-bg hover:text-ink"
                 aria-label="Fechar"
               >
                 ✕
@@ -1254,7 +1255,7 @@ export default function FinanceBoard({
 
             <form onSubmit={handleModalSubmit} className="flex flex-col gap-3.5">
               {/* Type toggle */}
-              <div className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-bg p-1">
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-bg p-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -1290,7 +1291,7 @@ export default function FinanceBoard({
               {/* Scope PF / PJ toggle */}
               <div>
                 <label className="mb-1 block text-xs font-semibold text-mute">Perfil (PF / PJ)</label>
-                <div className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-bg p-1">
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-bg p-1">
                   <button
                     type="button"
                     onClick={() => setMScope("pf")}
@@ -1330,7 +1331,7 @@ export default function FinanceBoard({
                   }
                   value={mTitle}
                   onChange={(e) => setMTitle(e.target.value)}
-                  className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
+                  className="h-11 w-full rounded-lg border border-line bg-bg px-3.5 text-sm text-ink outline-none focus:border-primary"
                   autoFocus
                 />
               </div>
@@ -1345,7 +1346,7 @@ export default function FinanceBoard({
                     placeholder="0,00"
                     value={mAmount}
                     onChange={(e) => setMAmount(e.target.value)}
-                    className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
+                    className="h-11 w-full rounded-lg border border-line bg-bg px-3.5 text-sm text-ink outline-none focus:border-primary"
                   />
                 </div>
                 <div>
@@ -1355,7 +1356,7 @@ export default function FinanceBoard({
                     required
                     value={mDate}
                     onChange={(e) => setMDate(e.target.value)}
-                    className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
+                    className="h-11 w-full rounded-lg border border-line bg-bg px-3.5 text-sm text-ink outline-none focus:border-primary"
                   />
                 </div>
               </div>
@@ -1366,7 +1367,7 @@ export default function FinanceBoard({
                   <select
                     value={mCategory}
                     onChange={(e) => setMCategory(e.target.value)}
-                    className="w-full rounded-xl border border-line bg-bg px-3 py-2.5 text-sm text-ink outline-none focus:border-primary"
+                    className="h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm text-ink outline-none focus:border-primary"
                   >
                     {modalCategories.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -1380,7 +1381,7 @@ export default function FinanceBoard({
                   <select
                     value={mMethod}
                     onChange={(e) => setMMethod(e.target.value as PaymentMethod)}
-                    className="w-full rounded-xl border border-line bg-bg px-3 py-2.5 text-sm text-ink outline-none focus:border-primary"
+                    className="h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm text-ink outline-none focus:border-primary"
                   >
                     {PAYMENT_METHODS.map((pm) => (
                       <option key={pm.id} value={pm.id}>
@@ -1397,7 +1398,7 @@ export default function FinanceBoard({
                   <select
                     value={mStatus}
                     onChange={(e) => setMStatus(e.target.value as FinanceStatus)}
-                    className="w-full rounded-xl border border-line bg-bg px-3 py-2.5 text-sm text-ink outline-none focus:border-primary"
+                    className="h-11 w-full rounded-lg border border-line bg-bg px-3 text-sm text-ink outline-none focus:border-primary"
                   >
                     <option value="paid">{mType === "income" ? "Recebido" : "Pago"}</option>
                     <option value="pending">Pendente</option>
@@ -1415,7 +1416,7 @@ export default function FinanceBoard({
                       max={24}
                       value={mRepeat}
                       onChange={(e) => setMRepeat(Math.min(24, Math.max(1, Number(e.target.value) || 1)))}
-                      className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
+                      className="h-11 w-full rounded-lg border border-line bg-bg px-3.5 text-sm text-ink outline-none focus:border-primary"
                     />
                   </div>
                 )}
@@ -1435,7 +1436,7 @@ export default function FinanceBoard({
                   placeholder="Detalhes extras, NF, cliente, número da parcela..."
                   value={mNotes}
                   onChange={(e) => setMNotes(e.target.value)}
-                  className="w-full rounded-xl border border-line bg-bg px-3.5 py-2 text-sm text-ink outline-none focus:border-primary"
+                  className="w-full rounded-lg border border-line bg-bg px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
                 />
               </div>
 
@@ -1449,14 +1450,14 @@ export default function FinanceBoard({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="btn min-h-10 px-4 text-sm"
+                  className="btn spring-btn text-sm"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={mSaving}
-                  className="btn-primary spring-btn min-h-10 px-5 text-sm font-semibold"
+                  className="btn btn-primary spring-btn text-sm"
                 >
                   {mSaving ? "Salvando..." : editingTx ? "Salvar alterações" : "Salvar lançamento"}
                 </button>
@@ -1465,6 +1466,6 @@ export default function FinanceBoard({
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }
