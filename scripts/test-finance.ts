@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import {
+  addMonthsToDate,
+  buildCsvExport,
+  buildMonthlyTrend,
+  formatCurrencyBRL,
+  parseCurrencyToCents,
+  shiftMonthKey,
+  summarizeMonth,
+  type FinanceTransaction,
+} from "../src/lib/finance-model.ts";
+
+// Currency parsing (pt-BR & en-US formats)
+assert.equal(parseCurrencyToCents("1.250,50"), 125050);
+assert.equal(parseCurrencyToCents("R$ 89,90"), 8990);
+assert.equal(parseCurrencyToCents("45"), 4500);
+assert.equal(parseCurrencyToCents("1250.50"), 125050);
+assert.equal(parseCurrencyToCents("1,250.50"), 125050);
+assert.equal(parseCurrencyToCents("0"), null);
+assert.equal(parseCurrencyToCents("-50"), null);
+assert.equal(parseCurrencyToCents("abc"), null);
+
+// Currency formatting
+assert.ok(formatCurrencyBRL(125050).includes("1.250,50"));
+assert.ok(formatCurrencyBRL(-5000).includes("50,00"));
+
+// Month shifting & date addition (including month-end clamping)
+assert.equal(shiftMonthKey("2026-01", -1), "2025-12");
+assert.equal(shiftMonthKey("2026-12", 1), "2027-01");
+assert.equal(addMonthsToDate("2026-01-31", 1), "2026-02-28");
+assert.equal(addMonthsToDate("2026-01-15", 3), "2026-04-15");
+
+// Monthly summary & category breakdown
+const sample: FinanceTransaction[] = [
+  {
+    id: "1",
+    type: "income",
+    title: "Salário",
+    amountCents: 1000000,
+    category: "salario",
+    date: "2026-12-01",
+    status: "paid",
+    paymentMethod: "transferencia",
+    notes: "",
+    createdAt: "2026-12-01T10:00:00Z",
+  },
+  {
+    id: "2",
+    type: "expense",
+    title: "Aluguel",
+    amountCents: 250000,
+    category: "moradia",
+    date: "2026-12-05",
+    status: "paid",
+    paymentMethod: "pix",
+    notes: "",
+    createdAt: "2026-12-05T10:00:00Z",
+  },
+  {
+    id: "3",
+    type: "expense",
+    title: "Mercado",
+    amountCents: 50000,
+    category: "alimentacao",
+    date: "2026-12-06",
+    status: "pending",
+    paymentMethod: "credito",
+    notes: "Cartão",
+    createdAt: "2026-12-06T10:00:00Z",
+  },
+  {
+    id: "4",
+    type: "expense",
+    title: "Mês anterior",
+    amountCents: 100000,
+    category: "lazer",
+    date: "2026-11-15",
+    status: "paid",
+    paymentMethod: "pix",
+    notes: "",
+    createdAt: "2026-11-15T10:00:00Z",
+  },
+];
+
+const sum = summarizeMonth(sample, "2026-12");
+assert.equal(sum.incomeCents, 1000000);
+assert.equal(sum.expenseCents, 300000);
+assert.equal(sum.balanceCents, 700000);
+assert.equal(sum.paidExpenseCents, 250000);
+assert.equal(sum.pendingExpenseCents, 50000);
+assert.equal(sum.savingsRate, 70);
+assert.equal(sum.expenseByCategory.length, 2);
+assert.equal(sum.expenseByCategory[0].category, "moradia");
+assert.equal(sum.expenseByCategory[0].percent, 83);
+
+// 6-month trend
+const trend = buildMonthlyTrend(sample, "2026-12", 6);
+assert.equal(trend.length, 6);
+assert.equal(trend[4].monthKey, "2026-11");
+assert.equal(trend[4].expenseCents, 100000);
+assert.equal(trend[5].monthKey, "2026-12");
+assert.equal(trend[5].incomeCents, 1000000);
+assert.equal(trend[5].expenseCents, 300000);
+
+// CSV export
+const csv = buildCsvExport(sample.slice(0, 2));
+assert.ok(csv.startsWith("\uFEFFData;Tipo;Descrição;"));
+assert.ok(csv.includes("Salário"));
+assert.ok(csv.includes("-2500,00"));
+
+console.log("finance: ok");

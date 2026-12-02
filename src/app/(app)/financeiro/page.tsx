@@ -1,0 +1,35 @@
+import { auth } from "@/auth";
+import FinanceBoard from "@/components/finance-board";
+import { loadFinanceWindow } from "@/lib/finance";
+import { currentMonthKey, type FinanceTransaction } from "@/lib/finance-model";
+
+export const metadata = { title: "Financeiro" };
+
+export default async function FinanceiroPage() {
+  const session = await auth();
+  const email = session?.user?.email?.trim().toLowerCase() ?? "";
+  const month = currentMonthKey();
+
+  let transactions: FinanceTransaction[] = [];
+  let budgetCents = 0;
+  let error: string | null = null;
+
+  if (email) {
+    try {
+      const data = await loadFinanceWindow(email, month);
+      transactions = data.transactions;
+      budgetCents = data.budgetCents;
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Erro ao carregar dados financeiros";
+    }
+  }
+
+  return (
+    <FinanceBoard
+      initialMonth={month}
+      initialTransactions={transactions}
+      initialBudgetCents={budgetCents}
+      initialError={error}
+    />
+  );
+}

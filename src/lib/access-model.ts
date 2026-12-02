@@ -4,6 +4,7 @@ export const APP_MODULES = [
   { href: "/", label: "Hoje", description: "Painel principal do dia, agenda e tarefas urgentes" },
   { href: "/semana", label: "Semana", description: "Carga horária e agenda dos próximos 7 dias" },
   { href: "/clickup", label: "ClickUp", description: "Gestão completa das listas e tarefas do ClickUp" },
+  { href: "/financeiro", label: "Financeiro", description: "Gestão financeira pessoal, fluxo mensal e lançamentos manuais" },
   { href: "/emails", label: "E-mails", description: "Mesa de triagem inteligente do Gmail" },
   { href: "/newsletters", label: "Newsletters", description: "Player de boletins e resumos em áudio" },
   { href: "/drive", label: "Drive", description: "Arquivos recentes e criação rápida de Google Docs" },

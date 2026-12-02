@@ -127,6 +127,7 @@ export default function CommandPalette({
       ...(canSee("/") ? [{ id: "hoje", label: "Ir para Hoje", group: "Navegação", keywords: "inicio cockpit agenda tarefas", run: () => { setOpen(false); router.push("/"); } }] : []),
       ...(canSee("/semana") ? [{ id: "semana", label: "Ir para Semana", group: "Navegação", keywords: "calendario carga dias", run: () => { setOpen(false); router.push("/semana"); } }] : []),
       ...(canSee("/clickup") ? [{ id: "clickup", label: "Ir para ClickUp", group: "Navegação", keywords: "tarefas sprint listas kanban", run: () => { setOpen(false); router.push("/clickup"); } }] : []),
+      ...(canSee("/financeiro") ? [{ id: "financeiro", label: "Ir para Financeiro", group: "Navegação", keywords: "financas dinheiro gastos despesas receitas orcamento lancamento", run: () => { setOpen(false); router.push("/financeiro"); } }] : []),
       ...(canSee("/emails") ? [{ id: "emails", label: "Ir para E-mails", group: "Navegação", keywords: "triagem inbox gmail", run: () => { setOpen(false); router.push("/emails"); } }] : []),
       ...(canSee("/newsletters") ? [{ id: "newsletters", label: "Ir para Newsletters em Áudio", group: "Navegação", keywords: "newsletter audio ia geopolitica resumo ouvir", run: () => { setOpen(false); router.push("/newsletters"); } }] : []),
       ...(canSee("/drive") ? [{ id: "drive", label: "Ir para Google Drive", group: "Navegação", keywords: "drive arquivos docs planilhas pdf", run: () => { setOpen(false); router.push("/drive"); } }] : []),

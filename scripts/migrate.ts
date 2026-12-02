@@ -10,6 +10,33 @@ async function migrate() {
   await sql`ALTER TABLE emails ADD COLUMN IF NOT EXISTS user_email text NOT NULL DEFAULT ''`;
   await sql`CREATE INDEX IF NOT EXISTS emails_user_idx ON emails (user_email, received_at DESC)`;
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS finance_transactions (
+      id text PRIMARY KEY,
+      user_email text NOT NULL,
+      type text NOT NULL,
+      title text NOT NULL,
+      amount_cents integer NOT NULL,
+      category text NOT NULL,
+      tx_date text NOT NULL,
+      status text NOT NULL DEFAULT 'paid',
+      payment_method text NOT NULL DEFAULT 'pix',
+      notes text NOT NULL DEFAULT '',
+      created_at timestamptz NOT NULL DEFAULT now()
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS finance_transactions_user_date_idx
+    ON finance_transactions (user_email, tx_date DESC, created_at DESC)
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS finance_settings (
+      user_email text PRIMARY KEY,
+      monthly_budget_cents integer NOT NULL DEFAULT 0,
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `;
+
   console.log("Migrations applied successfully.");
 }
 
