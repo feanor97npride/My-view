@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { AnimatedCurrency, CategoryDonut, CategoryIcon } from "@/components/finance-visuals";
+import { SpotlightCard } from "@/components/mva-motion";
 import {
   buildCsvExport,
   buildMonthlyTrend,
@@ -67,6 +69,7 @@ export default function FinanceBoard({
   const [listFilter, setListFilter] = useState<ListFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [hoveredTrendMonth, setHoveredTrendMonth] = useState<string | null>(null);
 
   // Quick inline input state
   const [qType, setQType] = useState<FinanceType>("expense");
@@ -174,8 +177,45 @@ export default function FinanceBoard({
 
   const pjIncomePercent =
     fullSummary.incomeCents > 0 ? Math.round((fullSummary.incomePjCents / fullSummary.incomeCents) * 100) : 0;
-  const pfIncomePercent =
-    fullSummary.incomeCents > 0 ? Math.max(0, 100 - pjIncomePercent) : 0;
+  const pfIncomePercent = fullSummary.incomeCents > 0 ? Math.max(0, 100 - pjIncomePercent) : 0;
+
+  const recurringShare =
+    summary.expenseCents > 0 ? Math.round((summary.recurringExpenseCents / summary.expenseCents) * 100) : 0;
+  const incomePaidShare =
+    summary.incomeCents > 0 ? Math.round((summary.paidIncomeCents / summary.incomeCents) * 100) : 0;
+  const expensePaidShare =
+    summary.expenseCents > 0 ? Math.round((summary.paidExpenseCents / summary.expenseCents) * 100) : 0;
+
+  // Health ring metric: positive savings rate (0-100%) or neutral when empty
+  const healthPct =
+    summary.incomeCents > 0
+      ? Math.max(0, Math.min(100, summary.savingsRate ?? 0))
+      : summary.expenseCents > 0
+        ? 0
+        : 100;
+  const healthRingColor =
+    summary.incomeCents === 0 && summary.expenseCents === 0
+      ? "var(--primary)"
+      : summary.balanceCents < 0
+        ? "var(--red-fg)"
+        : healthPct >= 25
+          ? "var(--green-fg)"
+          : "var(--amber-fg)";
+  const healthHeadline =
+    summary.transactionCount === 0
+      ? "Pronto para registrar o mês"
+      : summary.balanceCents > 0
+        ? summary.savingsRate !== null
+          ? `Fluxo positivo · ${summary.savingsRate}% economizado`
+          : "Saldo positivo no mês"
+        : summary.balanceCents < 0
+          ? "Atenção · Saídas acima das entradas"
+          : "Entradas e saídas empatadas";
+
+  const activeTrendPoint = useMemo(() => {
+    const target = hoveredTrendMonth ?? month;
+    return trend.find((p) => p.monthKey === target) ?? trend[trend.length - 1] ?? null;
+  }, [trend, hoveredTrendMonth, month]);
 
   function switchQuickType(next: FinanceType) {
     setQType(next);
@@ -457,127 +497,216 @@ export default function FinanceBoard({
   const quickCategories = qType === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   const modalCategories = mType === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
+  const ringRadius = 42;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringDashOffset = ringCircumference - (healthPct / 100) * ringCircumference;
+
   return (
     <main className="page-enter mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:px-8 md:py-7 xl:px-10">
-      {/* Header: Title + Primary Actions */}
-      <header className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <span className="kicker">Gestão Financeira</span>
-            <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-              Meu Financeiro
-            </h1>
-            <p className="mt-0.5 text-sm text-mute">
-              Entradas PF e PJ, saídas e orçamento mensal com lançamento manual rápido.
-            </p>
-          </div>
+      {/* MVA Visual Hero Banner */}
+      <SpotlightCard className="dot-grid relative overflow-hidden rounded-2xl border border-line bg-card p-5 shadow-xs sm:p-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full opacity-20 blur-3xl"
+          style={{ background: "radial-gradient(circle, var(--primary) 0%, transparent 70%)" }}
+        />
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              disabled={monthTransactions.length === 0}
-              className="btn spring-btn text-xs sm:text-sm disabled:cursor-not-allowed disabled:opacity-45"
-              title="Baixar lançamentos do mês em CSV"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
-              Exportar CSV
-            </button>
+        <div className="relative flex flex-col gap-5">
+          {/* Top row: Kicker + Title + Primary Actions */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="kicker">Gestão Financeira</span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg/90 px-2.5 py-0.5 text-[11px] font-medium text-mute">
+                  <span className="live-dot" />
+                  {healthHeadline}
+                </span>
+              </div>
+              <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                Meu Financeiro
+              </h1>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => openCreateModal("expense")}
-              className="btn btn-primary spring-btn flex-1 text-xs sm:flex-none sm:text-sm"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              Novo lançamento
-            </button>
-          </div>
-        </div>
-
-        {/* Filter & Month Control Bar */}
-        <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-card p-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-          {/* Global PF/PJ Scope Switcher */}
-          <div
-            role="tablist"
-            aria-label="Filtrar perfil financeiro"
-            className="grid grid-cols-3 rounded-xl border border-line bg-bg p-1 text-xs font-semibold sm:inline-flex"
-          >
-            {(
-              [
-                ["all", "Visão Geral"],
-                ["pf", "Somente PF"],
-                ["pj", "Somente PJ"],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={scopeView === key}
-                onClick={() => {
-                  setScopeView(key);
-                  setListFilter("all");
-                }}
-                className={`spring-btn cursor-pointer rounded-lg px-3 py-1.5 transition-colors ${
-                  scopeView === key
-                    ? "bg-primary text-on-primary shadow-xs"
-                    : "text-mute hover:text-ink"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Month Selector */}
-          <div className="flex items-center justify-between gap-2 sm:justify-end">
-            {month !== currentMonthKey() && (
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => fetchMonth(currentMonthKey())}
-                className="btn spring-btn py-1.5 text-xs"
+                onClick={handleExportCsv}
+                disabled={monthTransactions.length === 0}
+                className="btn spring-btn text-xs sm:text-sm disabled:cursor-not-allowed disabled:opacity-45"
+                title="Baixar lançamentos do mês em CSV"
               >
-                Mês atual
-              </button>
-            )}
-            <div className="inline-flex flex-1 items-center justify-between rounded-xl border border-line bg-bg p-1 sm:flex-none">
-              <button
-                type="button"
-                onClick={() => fetchMonth(shiftMonthKey(month, -1))}
-                disabled={loadingMonth}
-                aria-label="Mês anterior"
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-card hover:text-ink disabled:opacity-40"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points="15 18 9 12 15 6" />
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
+                Exportar CSV
               </button>
-              <span className="min-w-[138px] px-2 text-center text-sm font-semibold text-ink">
-                {formatMonthLabel(month)}
-              </span>
+
               <button
                 type="button"
-                onClick={() => fetchMonth(shiftMonthKey(month, 1))}
-                disabled={loadingMonth}
-                aria-label="Próximo mês"
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-card hover:text-ink disabled:opacity-40"
+                onClick={() => openCreateModal("expense")}
+                className="btn btn-primary spring-btn flex-1 text-xs sm:flex-none sm:text-sm"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points="9 18 15 12 9 6" />
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
+                Novo lançamento
               </button>
             </div>
           </div>
+
+          {/* Center row: Big animated balance + Health Gauge */}
+          <div className="flex flex-col gap-4 rounded-2xl border border-line/80 bg-bg/65 p-4 backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-mute">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="2" y="5" width="20" height="14" rx="2" />
+                    <path d="M16 12h.01" />
+                    <path d="M2 10h20" />
+                  </svg>
+                </span>
+                Saldo {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : "Consolidado"} · {formatMonthLabel(month)}
+              </p>
+              <p
+                className="mt-2 font-display text-3xl font-bold tracking-tight tabular-nums sm:text-4xl"
+                style={{
+                  color:
+                    summary.balanceCents > 0
+                      ? "var(--green-fg)"
+                      : summary.balanceCents < 0
+                        ? "var(--red-fg)"
+                        : "var(--ink)",
+                }}
+              >
+                <AnimatedCurrency cents={summary.balanceCents} />
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mute">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full" style={{ background: "var(--green-fg)" }} />
+                  Entradas: <strong className="font-semibold text-ink tabular-nums">{formatCurrencyBRL(summary.incomeCents)}</strong>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full" style={{ background: "var(--red-fg)" }} />
+                  Saídas: <strong className="font-semibold text-ink tabular-nums">{formatCurrencyBRL(summary.expenseCents)}</strong>
+                </span>
+                <span>
+                  {summary.transactionCount} {summary.transactionCount === 1 ? "lançamento" : "lançamentos"}
+                </span>
+              </div>
+            </div>
+
+            {/* Animated Savings / Health Ring */}
+            <div className="flex items-center gap-3.5 self-start sm:self-center">
+              <div className="relative flex h-[104px] w-[104px] shrink-0 items-center justify-center">
+                <svg width="104" height="104" viewBox="0 0 104 104" className="-rotate-90" aria-hidden="true">
+                  <circle cx="52" cy="52" r={ringRadius} fill="none" stroke="var(--line)" strokeWidth="9" />
+                  <circle
+                    cx="52"
+                    cy="52"
+                    r={ringRadius}
+                    fill="none"
+                    stroke={healthRingColor}
+                    strokeWidth="9"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringDashOffset}
+                    className="transition-all duration-700 ease-out"
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="font-display text-lg font-bold text-ink tabular-nums">
+                    {summary.incomeCents > 0 ? `${summary.savingsRate ?? 0}%` : "—"}
+                  </span>
+                  <span className="text-[10px] font-medium text-mute">economia</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom row: Scope Switcher + Month Selector */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              role="tablist"
+              aria-label="Filtrar perfil financeiro"
+              className="grid grid-cols-3 rounded-xl border border-line bg-bg p-1 text-xs font-semibold sm:inline-flex"
+            >
+              {(
+                [
+                  ["all", "Visão Geral"],
+                  ["pf", "Somente PF"],
+                  ["pj", "Somente PJ"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={scopeView === key}
+                  onClick={() => {
+                    setScopeView(key);
+                    setListFilter("all");
+                  }}
+                  className={`spring-btn cursor-pointer rounded-lg px-3 py-1.5 transition-colors ${
+                    scopeView === key
+                      ? "bg-primary text-on-primary shadow-xs"
+                      : "text-mute hover:text-ink"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 sm:justify-end">
+              {month !== currentMonthKey() && (
+                <button
+                  type="button"
+                  onClick={() => fetchMonth(currentMonthKey())}
+                  className="btn spring-btn py-1.5 text-xs"
+                >
+                  Mês atual
+                </button>
+              )}
+              <div className="inline-flex flex-1 items-center justify-between rounded-xl border border-line bg-bg p-1 sm:flex-none">
+                <button
+                  type="button"
+                  onClick={() => fetchMonth(shiftMonthKey(month, -1))}
+                  disabled={loadingMonth}
+                  aria-label="Mês anterior"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-card hover:text-ink disabled:opacity-40"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="15 18 9 12 15 6" />
+                  </svg>
+                </button>
+                <span className="inline-flex min-w-[146px] items-center justify-center gap-1.5 px-2 text-center text-sm font-semibold text-ink">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-primary" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <line x1="16" y1="2" x2="16" y2="6" />
+                    <line x1="8" y1="2" x2="8" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                  </svg>
+                  {formatMonthLabel(month)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => fetchMonth(shiftMonthKey(month, 1))}
+                  disabled={loadingMonth}
+                  aria-label="Próximo mês"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-card hover:text-ink disabled:opacity-40"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
-      </header>
+      </SpotlightCard>
 
       {/* Alerts / Toast */}
       {error && (
@@ -594,80 +723,139 @@ export default function FinanceBoard({
         </div>
       )}
 
-      {/* 4 KPI Cards */}
-      <section aria-label="Resumo financeiro" className="spring-card spring-d1 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-        {/* Balance */}
-        <div className="card bento-card flex flex-col justify-between">
+      {/* 4 Animated KPI Cards with Icon Capsules */}
+      <section aria-label="Indicadores financeiros" className="spring-card spring-d1 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        {/* Receitas */}
+        <SpotlightCard className="card bento-card flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-mute">
-              Saldo {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : "do mês"}
-            </span>
-            {summary.savingsRate !== null ? (
-              <span className={`chip ${summary.balanceCents >= 0 ? "chip-green" : "chip-red"}`}>
-                {summary.savingsRate >= 0 ? `+${summary.savingsRate}%` : `${summary.savingsRate}%`}
-              </span>
-            ) : (
-              <span className="chip chip-slate">Consolidado</span>
-            )}
-          </div>
-          <p
-            className="mt-3 font-display text-2xl font-bold tracking-tight tabular-nums sm:text-[26px]"
-            style={{
-              color:
-                summary.balanceCents > 0
-                  ? "var(--green-fg)"
-                  : summary.balanceCents < 0
-                    ? "var(--red-fg)"
-                    : "var(--ink)",
-            }}
-          >
-            {formatCurrencyBRL(summary.balanceCents)}
-          </p>
-          <p className="mt-1.5 text-xs text-mute">
-            {summary.transactionCount} {summary.transactionCount === 1 ? "lançamento" : "lançamentos"} em{" "}
-            {formatMonthLabel(month)}
-          </p>
-        </div>
-
-        {/* Income */}
-        <div className="card bento-card flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-mute">
-              Receitas {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : ""}
+            <span
+              className="flex h-10 w-10 items-center justify-center rounded-xl"
+              style={{ background: "var(--green-bg)", color: "var(--green-fg)" }}
+            >
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="7" y1="17" x2="17" y2="7" />
+                <polyline points="7 7 17 7 17 17" />
+              </svg>
             </span>
             <span className="chip chip-green">Entradas</span>
           </div>
-          <p className="mt-3 font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-[26px]">
-            {formatCurrencyBRL(summary.incomeCents)}
-          </p>
-          <p className="mt-1.5 text-xs text-mute">
-            Recebido: <strong className="font-semibold text-ink">{formatCurrencyBRL(summary.paidIncomeCents)}</strong>
-            {summary.pendingIncomeCents > 0 && ` · A receber: ${formatCurrencyBRL(summary.pendingIncomeCents)}`}
-          </p>
-        </div>
+          <div className="mt-3">
+            <p className="text-xs font-medium text-mute">
+              Receitas {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : "do mês"}
+            </p>
+            <p className="mt-1 font-display text-2xl font-bold tracking-tight text-ink tabular-nums">
+              <AnimatedCurrency cents={summary.incomeCents} />
+            </p>
+          </div>
+          <div className="mt-3">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-bg">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{ width: `${incomePaidShare}%`, background: "var(--green-fg)" }}
+              />
+            </div>
+            <p className="mt-1.5 text-xs text-mute">
+              Recebido: <strong className="font-semibold text-ink">{formatCurrencyBRL(summary.paidIncomeCents)}</strong>
+              {summary.pendingIncomeCents > 0 && ` · A receber: ${formatCurrencyBRL(summary.pendingIncomeCents)}`}
+            </p>
+          </div>
+        </SpotlightCard>
 
-        {/* Expenses */}
-        <div className="card bento-card flex flex-col justify-between">
+        {/* Despesas */}
+        <SpotlightCard className="card bento-card flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-mute">
-              Despesas {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : ""}
+            <span
+              className="flex h-10 w-10 items-center justify-center rounded-xl"
+              style={{ background: "var(--red-bg)", color: "var(--red-fg)" }}
+            >
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="7" y1="7" x2="17" y2="17" />
+                <polyline points="17 7 17 17 7 17" />
+              </svg>
             </span>
             <span className="chip chip-red">Saídas</span>
           </div>
-          <p className="mt-3 font-display text-2xl font-bold tracking-tight text-ink tabular-nums sm:text-[26px]">
-            {formatCurrencyBRL(summary.expenseCents)}
-          </p>
-          <p className="mt-1.5 text-xs text-mute">
-            Pago: <strong className="font-semibold text-ink">{formatCurrencyBRL(summary.paidExpenseCents)}</strong>
-            {summary.pendingExpenseCents > 0 && ` · Pendente: ${formatCurrencyBRL(summary.pendingExpenseCents)}`}
-            {summary.recurringExpenseCents > 0 && ` · Fixas: ${formatCurrencyBRL(summary.recurringExpenseCents)}`}
-          </p>
-        </div>
+          <div className="mt-3">
+            <p className="text-xs font-medium text-mute">
+              Despesas {scopeView !== "all" ? `(${scopeView.toUpperCase()})` : "do mês"}
+            </p>
+            <p className="mt-1 font-display text-2xl font-bold tracking-tight text-ink tabular-nums">
+              <AnimatedCurrency cents={summary.expenseCents} />
+            </p>
+          </div>
+          <div className="mt-3">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-bg">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{ width: `${expensePaidShare}%`, background: "var(--red-fg)" }}
+              />
+            </div>
+            <p className="mt-1.5 text-xs text-mute">
+              Pago: <strong className="font-semibold text-ink">{formatCurrencyBRL(summary.paidExpenseCents)}</strong>
+              {summary.pendingExpenseCents > 0 && ` · Pendente: ${formatCurrencyBRL(summary.pendingExpenseCents)}`}
+            </p>
+          </div>
+        </SpotlightCard>
 
-        {/* Monthly Budget */}
-        <div className="card bento-card flex flex-col justify-between">
+        {/* Despesas Fixas / Recorrentes */}
+        <SpotlightCard className="card bento-card flex flex-col justify-between">
+          <button
+            type="button"
+            onClick={() => setListFilter((cur) => (cur === "recurring" ? "all" : "recurring"))}
+            className="flex h-full w-full cursor-pointer flex-col justify-between text-left"
+          >
+            <div className="flex w-full items-center justify-between gap-2">
+              <span
+                className="flex h-10 w-10 items-center justify-center rounded-xl"
+                style={{ background: "var(--violet-bg)", color: "var(--violet-fg)" }}
+              >
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="17 1 21 5 17 9" />
+                  <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                  <polyline points="7 23 3 19 7 15" />
+                  <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                </svg>
+              </span>
+              <span className="chip chip-violet">
+                {recurringShare}% das saídas
+              </span>
+            </div>
+            <div className="mt-3">
+              <p className="text-xs font-medium text-mute">Despesas fixas (recorrentes)</p>
+              <p className="mt-1 font-display text-2xl font-bold tracking-tight text-ink tabular-nums">
+                <AnimatedCurrency cents={summary.recurringExpenseCents} />
+              </p>
+            </div>
+            <div className="mt-3">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-bg">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{ width: `${recurringShare}%`, background: "var(--violet-fg)" }}
+                />
+              </div>
+              <p className="mt-1.5 text-xs text-mute">
+                {listFilter === "recurring" ? "Filtro ativo · clique para limpar" : "Clique para filtrar recorrentes"}
+              </p>
+            </div>
+          </button>
+        </SpotlightCard>
+
+        {/* Teto de Gastos */}
+        <SpotlightCard className="card bento-card flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-mute">Teto de gastos</span>
+            <span
+              className="flex h-10 w-10 items-center justify-center rounded-xl"
+              style={{
+                background: budgetOver ? "var(--red-bg)" : "var(--amber-bg)",
+                color: budgetOver ? "var(--red-fg)" : "var(--amber-fg)",
+              }}
+            >
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="12" cy="12" r="5" />
+                <circle cx="12" cy="12" r="1.5" />
+              </svg>
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -696,61 +884,73 @@ export default function FinanceBoard({
                 disabled={savingBudget}
                 className="btn btn-primary spring-btn h-10 shrink-0 px-3.5 text-xs"
               >
-                {savingBudget ? "..." : "Salvar"}
+                {savingBudget ? "..." : "OK"}
               </button>
             </form>
           ) : budgetCents > 0 ? (
             <>
-              <div className="mt-3 flex items-baseline justify-between gap-2">
-                <p className="font-display text-xl font-bold tracking-tight text-ink tabular-nums sm:text-2xl">
-                  {formatCurrencyBRL(budgetCents)}
+              <div className="mt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-mute">Teto de gastos mensal</p>
+                  <span className={`chip ${budgetOver ? "chip-red" : budgetPercent >= 80 ? "chip-amber" : "chip-green"}`}>
+                    {Math.round((summary.expenseCents / budgetCents) * 100)}%
+                  </span>
+                </div>
+                <p className="mt-1 font-display text-2xl font-bold tracking-tight text-ink tabular-nums">
+                  <AnimatedCurrency cents={budgetCents} />
                 </p>
-                <span
-                  className={`chip ${
-                    budgetOver ? "chip-red" : budgetPercent >= 80 ? "chip-amber" : "chip-green"
-                  }`}
-                >
-                  {Math.round((summary.expenseCents / budgetCents) * 100)}%
-                </span>
               </div>
-              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-bg">
-                <div
-                  className="h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${budgetPercent}%`,
-                    background: budgetOver
-                      ? "var(--red-fg)"
-                      : budgetPercent >= 80
-                        ? "var(--amber-fg)"
-                        : "var(--primary)",
-                  }}
-                />
+              <div className="mt-3">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-bg">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${budgetPercent}%`,
+                      background: budgetOver
+                        ? "var(--red-fg)"
+                        : budgetPercent >= 80
+                          ? "var(--amber-fg)"
+                          : "var(--primary)",
+                    }}
+                  />
+                </div>
+                <p className="mt-1.5 text-xs text-mute">
+                  {budgetOver
+                    ? `Excedido em ${formatCurrencyBRL(summary.expenseCents - budgetCents)}`
+                    : `Restam ${formatCurrencyBRL(budgetCents - summary.expenseCents)}`}
+                </p>
               </div>
-              <p className="mt-1.5 text-xs text-mute">
-                {budgetOver
-                  ? `Excedido em ${formatCurrencyBRL(summary.expenseCents - budgetCents)}`
-                  : `Restam ${formatCurrencyBRL(budgetCents - summary.expenseCents)}`}
-              </p>
             </>
           ) : (
             <div className="mt-3">
-              <p className="font-display text-base font-bold text-ink">Sem limite definido</p>
+              <p className="text-xs font-medium text-mute">Teto de gastos mensal</p>
+              <p className="mt-1 font-display text-base font-bold text-ink">Sem limite definido</p>
               <p className="mt-1 text-xs leading-relaxed text-mute">
-                Defina um teto mensal para acompanhar seu ritmo de gastos.
+                Defina uma meta mensal para acompanhar o consumo em tempo real.
               </p>
             </div>
           )}
-        </div>
+        </SpotlightCard>
       </section>
 
       {/* Dedicated PJ vs PF Received Breakdown */}
       <section className="card spring-card spring-d2">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="font-display text-base font-bold text-ink">Recebidos PJ × Recebidos PF</h2>
-            <p className="text-xs text-mute">
-              Separação das entradas de {formatMonthLabel(month)} entre Pessoa Jurídica e Pessoa Física
-            </p>
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+            </span>
+            <div>
+              <h2 className="font-display text-base font-bold text-ink">Recebidos PJ × Recebidos PF</h2>
+              <p className="text-xs text-mute">
+                Separação das entradas de {formatMonthLabel(month)} entre Pessoa Jurídica e Pessoa Física
+              </p>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
             <button
@@ -783,14 +983,26 @@ export default function FinanceBoard({
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
-                <span className="chip chip-blue">PJ</span>
-                Recebidos Pessoa Jurídica
+              <span className="inline-flex items-center gap-2.5 text-xs font-semibold text-ink">
+                <span
+                  className="flex h-8 w-8 items-center justify-center rounded-lg"
+                  style={{ background: "var(--blue-bg)", color: "var(--blue-fg)" }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="4" y="2" width="16" height="20" rx="2" />
+                    <path d="M9 22v-4h6v4" />
+                    <path d="M8 6h.01M16 6h.01M12 6h.01M8 10h.01M16 10h.01M12 10h.01M8 14h.01M16 14h.01M12 14h.01" />
+                  </svg>
+                </span>
+                <span>
+                  <span className="block text-xs font-bold text-ink">Pessoa Jurídica (PJ)</span>
+                  <span className="text-[11px] font-normal text-mute">Notas, projetos e consultorias</span>
+                </span>
               </span>
-              <span className="font-mono text-xs font-semibold text-mute">{pjIncomePercent}%</span>
+              <span className="chip chip-blue">{pjIncomePercent}%</span>
             </div>
-            <p className="mt-2.5 font-display text-2xl font-bold tracking-tight text-ink tabular-nums">
-              {formatCurrencyBRL(fullSummary.incomePjCents)}
+            <p className="mt-3 font-display text-2xl font-bold tracking-tight text-ink tabular-nums">
+              <AnimatedCurrency cents={fullSummary.incomePjCents} />
             </p>
             <p className="mt-1 text-xs text-mute">
               Recebido: <strong className="font-semibold text-ink">{formatCurrencyBRL(fullSummary.paidIncomePjCents)}</strong>
@@ -814,14 +1026,25 @@ export default function FinanceBoard({
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
-                <span className="chip chip-teal">PF</span>
-                Recebidos Pessoa Física
+              <span className="inline-flex items-center gap-2.5 text-xs font-semibold text-ink">
+                <span
+                  className="flex h-8 w-8 items-center justify-center rounded-lg"
+                  style={{ background: "var(--teal-bg)", color: "var(--teal-fg)" }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                  </svg>
+                </span>
+                <span>
+                  <span className="block text-xs font-bold text-ink">Pessoa Física (PF)</span>
+                  <span className="text-[11px] font-normal text-mute">Salário, rendimentos e reembolsos</span>
+                </span>
               </span>
-              <span className="font-mono text-xs font-semibold text-mute">{pfIncomePercent}%</span>
+              <span className="chip chip-teal">{pfIncomePercent}%</span>
             </div>
-            <p className="mt-2.5 font-display text-2xl font-bold tracking-tight text-ink tabular-nums">
-              {formatCurrencyBRL(fullSummary.incomePfCents)}
+            <p className="mt-3 font-display text-2xl font-bold tracking-tight text-ink tabular-nums">
+              <AnimatedCurrency cents={fullSummary.incomePfCents} />
             </p>
             <p className="mt-1 text-xs text-mute">
               Recebido: <strong className="font-semibold text-ink">{formatCurrencyBRL(fullSummary.paidIncomePfCents)}</strong>
@@ -838,14 +1061,14 @@ export default function FinanceBoard({
             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-bg">
               {pjIncomePercent > 0 && (
                 <div
-                  className="h-full transition-all duration-300"
+                  className="h-full transition-all duration-500"
                   style={{ width: `${pjIncomePercent}%`, background: "var(--primary)" }}
                   title={`PJ: ${pjIncomePercent}%`}
                 />
               )}
               {pfIncomePercent > 0 && (
                 <div
-                  className="h-full transition-all duration-300"
+                  className="h-full transition-all duration-500"
                   style={{ width: `${pfIncomePercent}%`, background: "var(--teal-fg)" }}
                   title={`PF: ${pfIncomePercent}%`}
                 />
@@ -858,9 +1081,16 @@ export default function FinanceBoard({
       {/* Quick Manual Entry Bar */}
       <section className="card spring-card spring-d2">
         <div className="mb-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="font-display text-base font-bold text-ink">Lançamento rápido</h2>
-            <p className="text-xs text-mute">Adicione uma movimentação manual em segundos</p>
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
+            </span>
+            <div>
+              <h2 className="font-display text-base font-bold text-ink">Lançamento rápido</h2>
+              <p className="text-xs text-mute">Registre uma movimentação manual em segundos</p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {/* Recurring toggle */}
@@ -869,7 +1099,7 @@ export default function FinanceBoard({
               onClick={() => setQRecurring((v) => !v)}
               aria-pressed={qRecurring}
               title="Marcar como lançamento recorrente mensal (gera os próximos 12 meses)"
-              className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`spring-btn cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                 qRecurring
                   ? "border-primary bg-primary-soft text-primary"
                   : "border-line bg-bg text-mute hover:border-primary/40 hover:text-ink"
@@ -981,14 +1211,22 @@ export default function FinanceBoard({
         </form>
       </section>
 
-      {/* Analytics Row: Category Breakdown + 6-Month Trend */}
+      {/* Analytics Row: Donut + Category Breakdown + 6-Month Cashflow */}
       <section className="spring-card spring-d3 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Expenses by Category */}
-        <div className="card bento-card">
-          <div className="mb-3.5 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display text-base font-bold text-ink">Despesas por categoria</h2>
-              <p className="text-xs text-mute">Clique em uma categoria para filtrar o extrato</p>
+        {/* Expenses by Category with Interactive Donut */}
+        <div className="card bento-card flex flex-col justify-between">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
+                  <path d="M22 12A10 10 0 0 0 12 2v10z" />
+                </svg>
+              </span>
+              <div>
+                <h2 className="font-display text-base font-bold text-ink">Despesas por categoria</h2>
+                <p className="text-xs text-mute">Clique no gráfico ou na lista para filtrar</p>
+              </div>
             </div>
             {categoryFilter && (
               <button
@@ -1002,58 +1240,82 @@ export default function FinanceBoard({
           </div>
 
           {summary.expenseByCategory.length === 0 ? (
-            <div className="flex h-44 flex-col items-center justify-center rounded-xl border border-dashed border-line bg-bg/50 px-4 text-center">
-              <p className="text-sm font-medium text-ink">Nenhuma despesa em {formatMonthLabel(month)}</p>
+            <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-line bg-bg/50 px-4 text-center">
+              <span className="mb-2 flex h-11 w-11 items-center justify-center rounded-2xl bg-card text-mute shadow-xs">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
+                  <path d="M22 12A10 10 0 0 0 12 2v10z" />
+                </svg>
+              </span>
+              <p className="text-sm font-semibold text-ink">Nenhuma despesa em {formatMonthLabel(month)}</p>
               <p className="mt-1 text-xs text-mute">
-                Quando você registrar saídas, o ranking por categoria aparece aqui.
+                Assim que você registrar saídas, o gráfico de rosca e o ranking aparecem aqui.
               </p>
             </div>
           ) : (
-            <div className="flex flex-col gap-2">
-              {summary.expenseByCategory.slice(0, 7).map((cat) => {
-                const active = categoryFilter === cat.category;
-                return (
-                  <button
-                    key={cat.category}
-                    type="button"
-                    onClick={() => setCategoryFilter(active ? null : cat.category)}
-                    className={`w-full cursor-pointer rounded-xl p-2.5 text-left transition-colors ${
-                      active ? "bg-primary-soft ring-1 ring-primary/40" : "hover:bg-bg"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="flex items-center gap-2 font-semibold text-ink">
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ background: cat.color }}
+            <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+              <CategoryDonut
+                items={summary.expenseByCategory}
+                totalCents={summary.expenseCents}
+                activeCategory={categoryFilter}
+                onSelect={setCategoryFilter}
+              />
+              <div className="flex w-full min-w-0 flex-1 flex-col gap-1.5">
+                {summary.expenseByCategory.slice(0, 6).map((cat) => {
+                  const active = categoryFilter === cat.category;
+                  return (
+                    <button
+                      key={cat.category}
+                      type="button"
+                      onClick={() => setCategoryFilter(active ? null : cat.category)}
+                      className={`w-full cursor-pointer rounded-xl p-2 text-left transition-colors ${
+                        active ? "bg-primary-soft ring-1 ring-primary/40" : "hover:bg-bg"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="flex min-w-0 items-center gap-2 font-semibold text-ink">
+                          <span
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-white"
+                            style={{ background: cat.color }}
+                          >
+                            <CategoryIcon category={cat.category} size={13} />
+                          </span>
+                          <span className="truncate">{cat.label}</span>
+                        </span>
+                        <span className="shrink-0 font-semibold text-ink tabular-nums">
+                          {formatCurrencyBRL(cat.totalCents)}{" "}
+                          <span className="font-normal text-mute">({cat.percent}%)</span>
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-bg">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ width: `${Math.max(4, cat.percent)}%`, background: cat.color }}
                         />
-                        {cat.label}
-                        <span className="font-normal text-mute">({cat.count})</span>
-                      </span>
-                      <span className="font-semibold text-ink tabular-nums">
-                        {formatCurrencyBRL(cat.totalCents)}{" "}
-                        <span className="font-normal text-mute">({cat.percent}%)</span>
-                      </span>
-                    </div>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-bg">
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{ width: `${Math.max(3, cat.percent)}%`, background: cat.color }}
-                      />
-                    </div>
-                  </button>
-                );
-              })}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
 
         {/* 6-Month Cashflow Chart */}
         <div className="card bento-card flex flex-col justify-between">
-          <div className="mb-3.5 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="font-display text-base font-bold text-ink">Fluxo dos últimos 6 meses</h2>
-              <p className="text-xs text-mute">Clique em um mês para abrir seus lançamentos</p>
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="18" y1="20" x2="18" y2="10" />
+                  <line x1="12" y1="20" x2="12" y2="4" />
+                  <line x1="6" y1="20" x2="6" y2="14" />
+                </svg>
+              </span>
+              <div>
+                <h2 className="font-display text-base font-bold text-ink">Fluxo dos últimos 6 meses</h2>
+                <p className="text-xs text-mute">Passe o mouse para inspecionar ou clique para abrir</p>
+              </div>
             </div>
             <div className="flex items-center gap-3 text-xs text-mute">
               <span className="inline-flex items-center gap-1.5">
@@ -1066,6 +1328,24 @@ export default function FinanceBoard({
               </span>
             </div>
           </div>
+
+          {/* Live Hover / Selected Month Summary Pill */}
+          {activeTrendPoint && (
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-bg/60 px-3 py-2 text-xs">
+              <span className="font-semibold text-ink">{formatMonthLabel(activeTrendPoint.monthKey)}</span>
+              <div className="flex flex-wrap items-center gap-3 tabular-nums">
+                <span style={{ color: "var(--green-fg)" }}>
+                  +{formatCurrencyBRL(activeTrendPoint.incomeCents)}
+                </span>
+                <span style={{ color: "var(--red-fg)" }}>
+                  −{formatCurrencyBRL(activeTrendPoint.expenseCents)}
+                </span>
+                <span className="font-bold text-ink">
+                  Saldo: {formatCurrencyBRL(activeTrendPoint.balanceCents)}
+                </span>
+              </div>
+            </div>
+          )}
 
           <div className="relative rounded-xl border border-line/70 bg-bg/40 p-2.5">
             {!hasTrendData && (
@@ -1082,31 +1362,32 @@ export default function FinanceBoard({
                   <button
                     key={pt.monthKey}
                     type="button"
+                    onMouseEnter={() => setHoveredTrendMonth(pt.monthKey)}
+                    onMouseLeave={() => setHoveredTrendMonth(null)}
                     onClick={() => {
                       if (pt.monthKey !== month) fetchMonth(pt.monthKey);
                     }}
-                    title={`${formatMonthLabel(pt.monthKey)}\nReceitas: ${formatCurrencyBRL(pt.incomeCents)}\nDespesas: ${formatCurrencyBRL(pt.expenseCents)}\nSaldo: ${formatCurrencyBRL(pt.balanceCents)}`}
-                    className={`group flex h-full cursor-pointer flex-col items-center justify-end gap-2 rounded-xl px-1 py-2 transition-colors ${
+                    className={`group flex h-full cursor-pointer flex-col items-center justify-end gap-2 rounded-xl px-1 py-2 transition-all duration-200 ${
                       isCurrent
-                        ? "bg-card shadow-xs ring-1 ring-primary/35"
-                        : "hover:bg-card/70"
+                        ? "bg-card shadow-xs ring-1 ring-primary/40"
+                        : "hover:bg-card/80"
                     }`}
                   >
                     <div className="flex h-24 w-full items-end justify-center gap-1 border-b border-line/70 pb-1">
                       <div
-                        className="w-2.5 rounded-t-sm transition-all duration-300 sm:w-3.5"
+                        className="w-2.5 rounded-t-md transition-all duration-500 ease-out sm:w-3.5"
                         style={{
-                          height: `${pt.incomeCents > 0 ? Math.max(8, incH) : 3}%`,
+                          height: `${pt.incomeCents > 0 ? Math.max(10, incH) : 3}%`,
                           background: pt.incomeCents > 0 ? "var(--green-fg)" : "var(--line-strong)",
-                          opacity: pt.incomeCents > 0 ? 0.92 : 0.4,
+                          opacity: pt.incomeCents > 0 ? 0.92 : 0.35,
                         }}
                       />
                       <div
-                        className="w-2.5 rounded-t-sm transition-all duration-300 sm:w-3.5"
+                        className="w-2.5 rounded-t-md transition-all duration-500 ease-out sm:w-3.5"
                         style={{
-                          height: `${pt.expenseCents > 0 ? Math.max(8, expH) : 3}%`,
+                          height: `${pt.expenseCents > 0 ? Math.max(10, expH) : 3}%`,
                           background: pt.expenseCents > 0 ? "var(--red-fg)" : "var(--line-strong)",
-                          opacity: pt.expenseCents > 0 ? 0.88 : 0.4,
+                          opacity: pt.expenseCents > 0 ? 0.88 : 0.35,
                         }}
                       />
                     </div>
@@ -1167,19 +1448,42 @@ export default function FinanceBoard({
             )}
           </div>
 
-          <input
-            type="search"
-            placeholder="Buscar descrição, PJ/PF, categoria..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="h-10 w-full rounded-lg border border-line bg-bg px-3.5 text-sm text-ink outline-none transition-colors focus:border-primary lg:w-72"
-          />
+          <div className="relative w-full lg:w-72">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-mute"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="M21 21l-4.35-4.35" />
+            </svg>
+            <input
+              type="search"
+              placeholder="Buscar descrição, PJ/PF, categoria..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-10 w-full rounded-lg border border-line bg-bg pr-3.5 pl-9 text-sm text-ink outline-none transition-colors focus:border-primary"
+            />
+          </div>
         </div>
 
         {loadingMonth ? (
           <div className="py-12 text-center text-sm text-mute">Carregando lançamentos...</div>
         ) : filteredTransactions.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-bg/40 px-4 py-12 text-center">
+            <span className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="2" y="5" width="20" height="14" rx="2" />
+                <line x1="2" y1="10" x2="22" y2="10" />
+              </svg>
+            </span>
             <p className="font-display text-base font-bold text-ink">Nenhum lançamento encontrado</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-mute">
               Use a barra de lançamento rápido acima ou clique no botão abaixo para registrar suas movimentações de{" "}
@@ -1201,14 +1505,16 @@ export default function FinanceBoard({
               return (
                 <li
                   key={tx.id}
-                  className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2.5 rounded-xl px-1.5 py-3.5 transition-colors hover:bg-bg/60 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="flex min-w-0 items-start gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <span
-                      className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
                       style={{ background: meta.color }}
                       title={meta.label}
-                    />
+                    >
+                      <CategoryIcon category={tx.category} size={17} />
+                    </span>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-sm font-semibold text-ink">{tx.title}</span>
@@ -1232,7 +1538,7 @@ export default function FinanceBoard({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 pl-5 sm:flex-nowrap sm:justify-end sm:pl-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 pl-[52px] sm:flex-nowrap sm:justify-end sm:pl-0">
                     <button
                       type="button"
                       disabled={isBusy}
@@ -1258,7 +1564,7 @@ export default function FinanceBoard({
                         disabled={isBusy}
                         onClick={() => openEditModal(tx)}
                         aria-label="Editar lançamento"
-                        className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold text-mute transition-colors hover:bg-bg hover:text-ink"
+                        className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold text-mute transition-colors hover:bg-card hover:text-ink"
                       >
                         Editar
                       </button>
