@@ -1,7 +1,9 @@
 import { neon } from "@neondatabase/serverless";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import { getCurrentUserAccess } from "@/lib/access";
+import { readableOwners } from "@/lib/allowed-email";
 import { carregarBase } from "@/lib/kb-store";
 
 function norm(s: string): string {
@@ -12,6 +14,8 @@ function norm(s: string): string {
 }
 
 export async function GET(req: Request) {
+  const denied = await denyApi();
+  if (denied) return denied;
   const session = await auth();
   const userEmail = session?.user?.email?.trim().toLowerCase();
   if (!userEmail) {
@@ -38,7 +42,7 @@ export async function GET(req: Request) {
       const rows = await sql`
         SELECT id, subject, sender, category
         FROM emails
-        WHERE (user_email = ${userEmail} OR user_email = '')
+        WHERE user_email = ANY(${readableOwners(userEmail)})
           AND (subject ILIKE ${pattern} OR sender ILIKE ${pattern})
         ORDER BY received_at DESC
         LIMIT 5`;

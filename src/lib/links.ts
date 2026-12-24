@@ -1,5 +1,6 @@
 // Which e-mail a ClickUp task came from. Kept in Neon (table `email_links`), isolated by user_email.
 import { neon } from "@neondatabase/serverless";
+import { readableOwners } from "./allowed-email";
 import { getCurrentUserEmail } from "./user";
 
 export type TaskOrigin = { taskId: string; emailId: string; threadId: string; subject: string };
@@ -43,7 +44,7 @@ export async function deleteTaskOrigin(taskId: string): Promise<void> {
   const email = (await getCurrentUserEmail()) ?? "";
   await ensure();
   const sql = neon(process.env.DATABASE_URL ?? "");
-  await sql`DELETE FROM email_links WHERE task_id = ${taskId} AND (user_email = ${email} OR user_email = '')`;
+  await sql`DELETE FROM email_links WHERE task_id = ${taskId} AND user_email = ANY(${readableOwners(email)})`;
 }
 
 export async function originsByTask(taskIds: string[]): Promise<Record<string, Omit<TaskOrigin, "taskId">>> {
@@ -54,7 +55,7 @@ export async function originsByTask(taskIds: string[]): Promise<Record<string, O
   const rows = await sql`
     SELECT task_id, email_id, thread_id, subject
     FROM email_links
-    WHERE task_id = ANY(${taskIds}) AND (user_email = ${email} OR user_email = '')`;
+    WHERE task_id = ANY(${taskIds}) AND user_email = ANY(${readableOwners(email)})`;
   return Object.fromEntries(
     rows.map((r) => [r.task_id as string, { emailId: r.email_id as string, threadId: r.thread_id as string, subject: r.subject as string }]),
   );
@@ -68,6 +69,6 @@ export async function tasksByEmail(emailIds: string[]): Promise<Record<string, s
   const rows = await sql`
     SELECT email_id, task_id
     FROM email_links
-    WHERE email_id = ANY(${emailIds}) AND (user_email = ${email} OR user_email = '')`;
+    WHERE email_id = ANY(${emailIds}) AND user_email = ANY(${readableOwners(email)})`;
   return Object.fromEntries(rows.map((r) => [r.email_id as string, r.task_id as string]));
 }

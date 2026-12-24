@@ -16,6 +16,15 @@ assert.equal(parseCurrencyToCents("R$ 89,90"), 8990);
 assert.equal(parseCurrencyToCents("45"), 4500);
 assert.equal(parseCurrencyToCents("1250.50"), 125050);
 assert.equal(parseCurrencyToCents("1,250.50"), 125050);
+// pt-BR thousands separator without cents
+assert.equal(parseCurrencyToCents("1.250"), 125000);
+assert.equal(parseCurrencyToCents("R$ 3.500"), 350000);
+assert.equal(parseCurrencyToCents("250.000"), 25000000);
+assert.equal(parseCurrencyToCents("1.000.000"), 100000000);
+assert.equal(parseCurrencyToCents("12.50"), 1250);
+assert.equal(parseCurrencyToCents("12.5"), 1250);
+assert.equal(parseCurrencyToCents("0.125"), 13);
+assert.equal(parseCurrencyToCents(1.25), 125);
 assert.equal(parseCurrencyToCents("0"), null);
 assert.equal(parseCurrencyToCents("-50"), null);
 assert.equal(parseCurrencyToCents("abc"), null);

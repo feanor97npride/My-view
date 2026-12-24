@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import { buildRecurrenceRule, createCalendarEvent, listCalendars, primaryTz, type RecurrenceInput } from "@/lib/calendar";
 
 function nextDayStr(isoDate: string): string {
@@ -9,6 +10,8 @@ function nextDayStr(isoDate: string): string {
 }
 
 export async function GET() {
+  const denied = await denyApi("agenda");
+  if (denied) return denied;
   const session = await auth();
   const token = session?.accessToken;
   if (!token) {
@@ -43,6 +46,8 @@ type CreateBody = {
 };
 
 export async function POST(req: Request) {
+  const denied = await denyApi("agenda");
+  if (denied) return denied;
   const session = await auth();
   const token = session?.accessToken;
   if (!token) {

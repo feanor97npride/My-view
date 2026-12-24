@@ -1,4 +1,5 @@
 import { BentoCard } from "@/components/ui";
+import { canOpenPage } from "@/lib/api-guard";
 import { ultimaSemana } from "@/lib/kb";
 import { carregarBase } from "@/lib/kb-store";
 import ConhecimentoHub, { type ProjectSummary } from "./conhecimento-hub";
@@ -6,7 +7,8 @@ import ConhecimentoHub, { type ProjectSummary } from "./conhecimento-hub";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Base de Conhecimento Interna" };
 
-export default function ConhecimentoPage() {
+export default async function ConhecimentoPage() {
+  if (!(await canOpenPage("/conhecimento"))) return null;
   const { base, erro } = carregarBase();
 
   if (erro) {

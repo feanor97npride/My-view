@@ -3,6 +3,7 @@ import NewsletterPlayer from "@/components/newsletter-player";
 import Reconnect from "@/components/reconnect";
 import RefreshButton from "@/components/refresh-button";
 import RetryNotice from "@/components/retry-notice";
+import { canOpenPage } from "@/lib/api-guard";
 import { primaryTz } from "@/lib/calendar";
 import { gmailThreadUrl, shortDate } from "@/lib/email-view";
 import { searchNewsletterEmails, syncEmails } from "@/lib/gmail";
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Newsletters" };
 
 export default async function NewslettersPage() {
+  if (!(await canOpenPage("/newsletters"))) return null;
   const session = await auth();
   const token = session?.accessToken;
   if (!token) {

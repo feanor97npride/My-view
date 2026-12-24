@@ -2,6 +2,7 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import Reconnect from "@/components/reconnect";
 import TriageBoard from "@/components/triage-board";
+import { canOpenPage } from "@/lib/api-guard";
 import { primaryTz } from "@/lib/calendar";
 import { gmailThreadUrl, shortDate } from "@/lib/email-view";
 import { awaitingReply, syncEmails } from "@/lib/gmail";
@@ -15,6 +16,7 @@ export const metadata = { title: "E-mails" };
 type Params = { categoria?: string };
 
 export default async function Emails({ searchParams }: { searchParams: Promise<Params> }) {
+  if (!(await canOpenPage("/emails"))) return null;
   const [session, params] = await Promise.all([auth(), searchParams]);
   const token = session?.accessToken;
   if (!token) {

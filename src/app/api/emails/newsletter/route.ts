@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import { getEmailPlainText, summarizeNewsletterWithAI } from "@/lib/gmail";
 import { getNewsletterRules, setNewsletterRules } from "@/lib/prefs";
 
@@ -12,6 +13,8 @@ type Payload =
   | { action: "addRule"; rule: string };
 
 export async function POST(req: Request) {
+  const denied = await denyApi("newsletters");
+  if (denied) return denied;
   const session = await auth();
   const token = session?.accessToken;
   if (!token || session?.error === "RefreshAccessTokenError") {

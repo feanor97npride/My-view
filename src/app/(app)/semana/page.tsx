@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import Reconnect from "@/components/reconnect";
 import RetryNotice from "@/components/retry-notice";
+import { canOpenPage } from "@/lib/api-guard";
 import { busyHours, eventOccursOnDay, timeline } from "@/lib/calendar";
 import { openTasks } from "@/lib/clickup";
 import { getPlanPrefs, getSelectedCalendars } from "@/lib/prefs";
@@ -17,6 +18,7 @@ function parseHours(hhmm: string): number {
 }
 
 export default async function Semana() {
+  if (!(await canOpenPage("/semana"))) return null;
   const session = await auth();
   const [selected, planPrefs, tasks] = await Promise.all([
     getSelectedCalendars().catch(() => null),

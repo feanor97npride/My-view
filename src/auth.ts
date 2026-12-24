@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { isAllowedEmail } from "@/lib/allowed-email";
+import { refreshGoogleToken } from "@/lib/google-token";
 
 // AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET and AUTH_SECRET are read from the environment by Auth.js.
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -30,19 +31,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         };
       }
       if (token.expiresAt && Date.now() < token.expiresAt - 60_000) return token;
-      const res = await fetch("https://oauth2.googleapis.com/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          client_id: process.env.AUTH_GOOGLE_ID ?? "",
-          client_secret: process.env.AUTH_GOOGLE_SECRET ?? "",
-          grant_type: "refresh_token",
-          refresh_token: token.refreshToken ?? "",
-        }),
-      });
-      if (!res.ok) return { ...token, error: "RefreshAccessTokenError" };
-      const j = await res.json();
-      return { ...token, accessToken: j.access_token, expiresAt: Date.now() + j.expires_in * 1000 };
+      return refreshGoogleToken(token);
     },
     session({ session, token }) {
       session.accessToken = token.accessToken;

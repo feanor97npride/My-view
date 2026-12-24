@@ -3,6 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { cache } from "react";
 
+import { primaryAllowedEmail } from "./allowed-email";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { normalizeClickupList } from "./clickup";
 import { normalizeWindow } from "./day-summary";
@@ -71,15 +72,6 @@ export const DEFAULT_REPLY_TEMPLATES: ReplyTemplate[] = [
     body: "Olá,\n\nObrigado pelo envio. Consigo olhar este ponto amanhã e já te dou um retorno.\n\nObrigado!",
   },
 ];
-
-function primaryAllowedEmail(): string | null {
-  const raw = process.env.ALLOWED_EMAILS?.trim() || process.env.ALLOWED_EMAIL?.trim() || "";
-  const first = raw
-    .split(/[\s,;]+/)
-    .map((s) => s.replace(/^["']+|["']+$/g, "").trim().toLowerCase())
-    .find((s) => s && s !== "*");
-  return first ?? null;
-}
 
 const fetchPrefsByUser = unstable_cache(
   async (email: string): Promise<Record<string, unknown>> => {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import {
   CATEGORIES,
   MAX_RULES,
@@ -26,6 +27,8 @@ type Payload =
   | { action: "delete"; id: string };
 
 export async function POST(req: Request) {
+  const denied = await denyApi("emailCategories");
+  if (denied) return denied;
   const session = await auth();
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });

@@ -2,6 +2,7 @@ import { neon } from "@neondatabase/serverless";
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import { createClickupTask, updateClickupTask } from "@/lib/clickup";
 import { logWarn } from "@/lib/logger";
 import {
@@ -34,6 +35,8 @@ async function acquireAutomationLock(userEmail: string): Promise<boolean> {
 }
 
 export async function POST(req: Request) {
+  const denied = await denyApi("home");
+  if (denied) return denied;
   const session = await auth();
   const userEmail = session?.user?.email;
   if (!userEmail) {

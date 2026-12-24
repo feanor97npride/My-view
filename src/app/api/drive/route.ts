@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import { createDriveDoc, listDriveFiles, type DriveTypeFilter } from "@/lib/drive";
 
 const VALID_TYPES = new Set<DriveTypeFilter>(["all", "doc", "sheet", "slide", "pdf", "folder"]);
 
 export async function GET(req: Request) {
+  const denied = await denyApi("drive");
+  if (denied) return denied;
   const session = await auth();
   const token = session?.accessToken;
   if (!token || session?.error === "RefreshAccessTokenError") {
@@ -30,6 +33,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const denied = await denyApi("drive");
+  if (denied) return denied;
   const session = await auth();
   const token = session?.accessToken;
   if (!token || session?.error === "RefreshAccessTokenError") {

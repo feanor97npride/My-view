@@ -1,11 +1,13 @@
 import { auth } from "@/auth";
 import FinanceBoard from "@/components/finance-board";
+import { canOpenPage } from "@/lib/api-guard";
 import { loadFinanceWindow } from "@/lib/finance";
 import { currentMonthKey, type FinanceTransaction } from "@/lib/finance-model";
 
 export const metadata = { title: "Financeiro" };
 
 export default async function FinanceiroPage() {
+  if (!(await canOpenPage("/financeiro"))) return null;
   const session = await auth();
   const email = session?.user?.email?.trim().toLowerCase() ?? "";
   const month = currentMonthKey();

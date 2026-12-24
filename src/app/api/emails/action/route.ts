@@ -1,6 +1,7 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import { createCalendarEvent, deleteCalendarEvent, primaryTz } from "@/lib/calendar";
 import { createClickupTask, deleteClickupTask, inScopeList } from "@/lib/clickup";
 import { MAX_RULES, isCategory, normalizeRule } from "@/lib/email-rules";
@@ -42,6 +43,10 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "Requisição inválida." }, { status: 400 });
   }
+
+  // Hoje and Semana also schedule calendar blocks through this route; everything else is mailbox-only.
+  const denied = await denyApi(body?.action === "schedule" || body?.action === "unschedule" ? "agenda" : "emails");
+  if (denied) return denied;
 
   try {
     if (body.action === "archive" && typeof body.id === "string" && body.id) {

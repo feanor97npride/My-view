@@ -16,6 +16,8 @@ import RefreshButton from "@/components/refresh-button";
 import RetryNotice from "@/components/retry-notice";
 import SpeakDayButton from "@/components/speak-day-button";
 import TodayTasks from "@/components/today-tasks";
+import { getCurrentUserAccess } from "@/lib/access";
+import { can } from "@/lib/access-policy";
 import { busyHours, timeline } from "@/lib/calendar";
 import { cachedListStatuses, openTasks } from "@/lib/clickup";
 import { staticAlerts, summarize } from "@/lib/day-summary";
@@ -49,6 +51,10 @@ export default async function Home() {
   if (!token || session?.error === "RefreshAccessTokenError") {
     return <PublicHome />;
   }
+  const access = await getCurrentUserAccess();
+  if (!can(access, "home")) return null; // the layout shows the "acesso restrito" message
+  const canEmails = can(access, "emails");
+  const canNewsletters = access.allowedModules.includes("/newsletters");
   const email = session?.user?.email;
 
   // Rodada 1: preferências, tarefas e e-mails em paralelo (sem waterfall sequencial)
@@ -64,7 +70,7 @@ export default async function Home() {
     getNewsletterRules().catch(() => []),
     getCustomCategories().catch(() => []),
     openTasks().catch((e: Error) => e),
-    token ? syncEmails(token).catch((e: Error) => e) : Promise.resolve(null),
+    canEmails ? syncEmails(token).catch((e: Error) => e) : Promise.resolve(null),
   ]);
 
   const urgentRaw = Array.isArray(tasks) ? tasks.filter((t) => t.bucket === "overdue" || t.bucket === "today") : [];
@@ -74,9 +80,9 @@ export default async function Home() {
   // Rodada 2: timeline (depende de selected), waiting (depende de awaitingDays), newsletters (busca direta), statuses e origins (dependem de tasks)
   const [today, waiting, directNewsletters, origins, ...statusEntries] = await Promise.all([
     token ? timeline(token, new Date(), 1, selected) : Promise.resolve(null),
-    token && email ? awaitingReply(token, email, awaitingDays).catch(() => null) : Promise.resolve(null),
-    token && newsletterRules.length > 0 ? searchNewsletterEmails(token, newsletterRules).catch(() => null) : Promise.resolve(null),
-    urgentIds.length > 0
+    canEmails && email ? awaitingReply(token, email, awaitingDays).catch(() => null) : Promise.resolve(null),
+    canNewsletters && newsletterRules.length > 0 ? searchNewsletterEmails(token, newsletterRules).catch(() => null) : Promise.resolve(null),
+    canEmails && urgentIds.length > 0
       ? originsByTask(urgentIds).catch(() => ({}) as Awaited<ReturnType<typeof originsByTask>>)
       : Promise.resolve({} as Awaited<ReturnType<typeof originsByTask>>),
     ...listIds.map(async (id) => [id, (await cachedListStatuses(id).catch(() => [])).map((x) => x.status)] as const),
@@ -429,7 +435,7 @@ export default async function Home() {
           </ol>
         </section>
 
-        <section className="zen-hide card bento-card min-w-0 lg:col-span-6">
+        {canEmails && <section className="zen-hide card bento-card min-w-0 lg:col-span-6">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-display text-xl font-semibold">E-mails que pedem ação</h2>
             {mail && !(mail instanceof Error) && <span className="text-[13px] text-mute">{actions.length} não lidos</span>}
@@ -450,10 +456,10 @@ export default async function Home() {
               }))}
             />
           )}
-        </section>
+        </section>}
       </div>
 
-      {mail && !(mail instanceof Error) && (
+      {canNewsletters && (Array.isArray(directNewsletters) || mailOk) && (
         <div className="zen-hide spring-card spring-d3">
           <NewsletterPlayer items={newsletters} rules={newsletterRules} mode="compact" />
         </div>

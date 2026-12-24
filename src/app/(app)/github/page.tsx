@@ -1,9 +1,11 @@
 import GithubLiveBoard from "@/components/github-live-board";
+import { canOpenPage } from "@/lib/api-guard";
 import { fetchGithubLiveRepos } from "@/lib/github";
 
 export const metadata = { title: "GitHub Live" };
 
 export default async function GithubPage() {
+  if (!(await canOpenPage("/github"))) return null;
   const data = await fetchGithubLiveRepos();
 
   return (

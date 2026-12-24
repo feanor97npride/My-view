@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import ClickupBoard, { type ClickupBoardTask } from "@/components/clickup-board";
 import RetryNotice from "@/components/retry-notice";
 import { BentoCard } from "@/components/ui";
+import { canOpenPage } from "@/lib/api-guard";
 import { primaryTz } from "@/lib/calendar";
 import { CLICKUP_LISTS, cachedListStatuses, openTasks } from "@/lib/clickup";
 import { gmailThreadUrl } from "@/lib/email-view";
@@ -12,6 +13,7 @@ import { getDefaultClickupList, getUserClickupToken } from "@/lib/prefs";
 export const metadata = { title: "ClickUp" };
 
 export default async function ClickupPage() {
+  if (!(await canOpenPage("/clickup"))) return null;
   const session = await auth();
   const account = session?.user?.email ?? "";
   const [token, defaultListId, tz, tasks] = await Promise.all([

@@ -1,6 +1,9 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
+import { getCurrentUserAccess } from "@/lib/access";
+import { can, canUseTool } from "@/lib/access-policy";
 import { ANTHROPIC_MODEL } from "@/lib/ai";
 import { createCalendarEvent, primaryTz, timeline } from "@/lib/calendar";
 import { closingStatus, createClickupTask, getClickupTask, inScopeList, listStatuses, openTasks, updateClickupTask } from "@/lib/clickup";
@@ -177,6 +180,8 @@ const TOOLS = [
 ];
 
 export async function GET() {
+  const denied = await denyApi();
+  if (denied) return denied;
   const session = await auth();
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Sessão expirada." }, { status: 401 });
@@ -189,6 +194,8 @@ export async function GET() {
 }
 
 export async function DELETE(req: Request) {
+  const denied = await denyApi();
+  if (denied) return denied;
   const session = await auth();
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Sessão expirada." }, { status: 401 });
@@ -209,6 +216,8 @@ export async function DELETE(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const denied = await denyApi();
+  if (denied) return denied;
   const session = await auth();
   const token = session?.accessToken;
   if (!token || !session?.user?.email) {
@@ -232,16 +241,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Envie uma mensagem." }, { status: 400 });
   }
 
+  // The assistant only sees and changes what this account may open in the portal.
+  const access = await getCurrentUserAccess();
+  const tools = TOOLS.filter((t) => canUseTool(access, t.name));
+
   // Carrega o contexto vivo do usuário em paralelo
   const [tz, selected, tasks, mail, notes, memory] = await Promise.all([
     primaryTz(token).catch(() => "UTC"),
     getSelectedCalendars().catch(() => null),
-    openTasks().catch(() => []),
-    syncEmails(token).catch(() => null),
-    getQuickNotes().catch(() => ""),
+    can(access, "tasks") ? openTasks().catch(() => []) : [],
+    can(access, "emails") ? syncEmails(token).catch(() => null) : null,
+    can(access, "home") ? getQuickNotes().catch(() => "") : "",
     getAssistantMemory().catch(() => []),
   ]);
-  const cal = await timeline(token, new Date(), 2, selected).catch(() => null);
+  const cal = can(access, "agenda") ? await timeline(token, new Date(), 2, selected).catch(() => null) : null;
   const now = new Date();
   const nowLocal = now.toLocaleString("pt-BR", { timeZone: tz, dateStyle: "full", timeStyle: "short" });
   const todayIsoDate = dayKey(now, tz);
@@ -310,7 +323,7 @@ ${notes.trim() ? notes.slice(0, 600) : "(vazio)"}`;
         model: ANTHROPIC_MODEL,
         max_tokens: 1024,
         system,
-        tools: TOOLS,
+        tools,
         messages: anthropicMessages,
       }),
       cache: "no-store",
@@ -342,6 +355,7 @@ ${notes.trim() ? notes.slice(0, 600) : "(vazio)"}`;
     for (const tu of toolUses) {
       let resultText = "ok";
       try {
+        if (!canUseTool(access, tu.name)) throw new Error("Sem permissão para esta ação nesta conta.");
         if (tu.name === "create_clickup_task") {
           const title = String(tu.input.title ?? "").trim();
           const due = tu.input.due === "today" || tu.input.due === "tomorrow" ? tu.input.due : "none";

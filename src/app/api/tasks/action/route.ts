@@ -1,6 +1,7 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import { primaryTz } from "@/lib/calendar";
 import { closingStatus, createClickupTask, getClickupTask, inScopeList, listStatuses, updateClickupTask } from "@/lib/clickup";
 import { markEmailsRead } from "@/lib/gmail";
@@ -41,6 +42,9 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "Requisição inválida." }, { status: 400 });
   }
+
+  const denied = await denyApi(body?.action === "create" ? "createTask" : "tasks");
+  if (denied) return denied;
 
   try {
     if (body.action === "create" && typeof body.title === "string") {
