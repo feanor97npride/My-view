@@ -5,12 +5,14 @@ import {
   ALL_MODULE_PATHS,
   MASTER_ADMIN_EMAIL,
   defaultAccessConfig,
+  isMasterAdmin,
   normalizeEmail,
   resolveUserAccess,
   sanitizeModules,
   type AccessConfig,
   type UserAccessRule,
 } from "./access-model";
+import { logError } from "./logger";
 import { getCurrentUserEmail } from "./user";
 
 export * from "./access-model";
@@ -43,18 +45,26 @@ function normalizeConfig(raw: unknown): AccessConfig {
   return { defaultModules, users };
 }
 
+// Uncached read, required before any write so a stale or failed read never overwrites the saved rules.
+// Throws when the database is unavailable.
+export async function readAccessConfig(): Promise<AccessConfig> {
+  const sql = neon(process.env.DATABASE_URL ?? "");
+  const rows = await sql`SELECT value FROM preferences WHERE key = ${ACCESS_KEY} LIMIT 1`;
+  return normalizeConfig(rows[0]?.value);
+}
+
 const fetchAccessConfigCached = unstable_cache(
-  async (): Promise<AccessConfig> => {
-    const sql = neon(process.env.DATABASE_URL ?? "");
-    const rows = await sql`SELECT value FROM preferences WHERE key = ${ACCESS_KEY} LIMIT 1`;
-    return normalizeConfig(rows[0]?.value);
-  },
+  readAccessConfig,
   ["system-access-control"],
   { revalidate: 60, tags: ["access"] },
 );
 
-export const getAccessConfig = cache(async (): Promise<AccessConfig> => {
-  return fetchAccessConfigCached().catch(() => defaultAccessConfig());
+// null = rules could not be read. Callers must refuse access, never fall back to the open defaults.
+export const getAccessConfig = cache(async (): Promise<AccessConfig | null> => {
+  return fetchAccessConfigCached().catch((err) => {
+    logError("access", "Falha ao ler as regras de acesso", err);
+    return null;
+  });
 });
 
 export async function saveAccessConfig(next: AccessConfig): Promise<AccessConfig> {
@@ -69,7 +79,9 @@ export async function saveAccessConfig(next: AccessConfig): Promise<AccessConfig
 }
 
 export const getCurrentUserAccess = cache(async () => {
-  const [email, config] = await Promise.all([getCurrentUserEmail(), getAccessConfig()]);
+  const email = await getCurrentUserEmail();
+  // Signed-out visitors and the Master Admin do not depend on the saved rules.
+  const config = email && !isMasterAdmin(email) ? await getAccessConfig() : null;
   return resolveUserAccess(email, config);
 });
 

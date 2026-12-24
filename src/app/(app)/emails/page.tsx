@@ -2,12 +2,13 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import Reconnect from "@/components/reconnect";
 import TriageBoard from "@/components/triage-board";
+import { canOpenPage } from "@/lib/api-guard";
 import { primaryTz } from "@/lib/calendar";
 import { gmailThreadUrl, shortDate } from "@/lib/email-view";
 import { awaitingReply, syncEmails } from "@/lib/gmail";
 import { tasksByEmail } from "@/lib/links";
 import { getAwaitingDays, getCustomCategories, getKeyboardShortcutsEnabled, getReplyTemplates, getSnoozedEmails } from "@/lib/prefs";
-import { dayKey } from "@/lib/task-dates";
+import { DEFAULT_TZ, dayKey } from "@/lib/task-dates";
 import { FILAS, type TriItem } from "@/lib/triage";
 
 export const metadata = { title: "E-mails" };
@@ -15,6 +16,7 @@ export const metadata = { title: "E-mails" };
 type Params = { categoria?: string };
 
 export default async function Emails({ searchParams }: { searchParams: Promise<Params> }) {
+  if (!(await canOpenPage("/emails"))) return null;
   const [session, params] = await Promise.all([auth(), searchParams]);
   const token = session?.accessToken;
   if (!token) {
@@ -42,7 +44,7 @@ export default async function Emails({ searchParams }: { searchParams: Promise<P
   // shortcut: a Gmail failure shows a banner instead of an error page
   const [mail, tz] = await Promise.all([
     syncEmails(token).catch((e: Error) => e),
-    primaryTz(token).catch(() => "UTC"),
+    primaryTz(token).catch(() => DEFAULT_TZ),
   ]);
   const waiting = mail instanceof Error ? null : await awaitingReply(token, account, awaitingDays).catch((e: Error) => e);
   const now = new Date();

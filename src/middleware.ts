@@ -1,14 +1,11 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-
-// /api/kb/status só expõe metadados (contagens e sha), nenhum texto de registro.
-const PUBLIC_PATHS = ["/login", "/privacidade", "/termos", "/api/kb/status"];
+import { isPublicPath } from "@/lib/public-paths";
 
 export default auth((req) => {
   const { pathname } = req.nextUrl;
-  const isPublic = pathname === "/" || PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const sessionInvalid = !req.auth || req.auth.error === "RefreshAccessTokenError";
-  if (sessionInvalid && !isPublic) {
+  if (sessionInvalid && !isPublicPath(pathname)) {
     return NextResponse.redirect(new URL("/login", req.nextUrl));
   }
 });

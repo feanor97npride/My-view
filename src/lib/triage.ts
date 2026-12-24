@@ -1,5 +1,7 @@
-// Pure logic for the e-mail triage screen (no imports, testable in plain Node).
+// Pure logic for the e-mail triage screen (testable in plain Node).
 // Phase 1 is read-only: an e-mail counts as "triado" once it has been read, because nothing can be archived from here yet.
+import { DEFAULT_TZ, dayKey } from "./task-dates";
+
 
 export const FILAS = ["acao", "financeiro", "agendamento", "trabalho", "aguardando", "pessoal", "informativo"] as const;
 export type Fila = (typeof FILAS)[number];
@@ -63,17 +65,18 @@ export function extractFinance(text: string): { valor?: string; vencimento?: str
   };
 }
 
-export function financeDueDays(vencimento: string | undefined, now: Date): number | null {
+export function financeDueDays(vencimento: string | undefined, now: Date, tz = DEFAULT_TZ): number | null {
   if (!vencimento) return null;
   if (vencimento === "hoje") return 0;
   if (vencimento.startsWith("amanh")) return 1;
   const m = vencimento.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
   if (!m) return null;
+  const [todayYear, todayMonth, todayDay] = dayKey(now, tz).split("-").map(Number);
   const day = Number(m[1]);
   const month = Number(m[2]) - 1;
-  const year = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : now.getFullYear();
+  const year = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : todayYear;
   const target = Date.UTC(year, month, day);
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const today = Date.UTC(todayYear, todayMonth - 1, todayDay);
   return Math.round((target - today) / 86_400_000);
 }
 

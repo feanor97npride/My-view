@@ -3,16 +3,19 @@ import NewsletterPlayer from "@/components/newsletter-player";
 import Reconnect from "@/components/reconnect";
 import RefreshButton from "@/components/refresh-button";
 import RetryNotice from "@/components/retry-notice";
+import { canOpenPage } from "@/lib/api-guard";
 import { primaryTz } from "@/lib/calendar";
 import { gmailThreadUrl, shortDate } from "@/lib/email-view";
 import { searchNewsletterEmails, syncEmails } from "@/lib/gmail";
 import { matchesNewsletter, type NewsletterItem } from "@/lib/newsletter";
 import { getNewsletterRules } from "@/lib/prefs";
+import { DEFAULT_TZ } from "@/lib/task-dates";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Newsletters" };
 
 export default async function NewslettersPage() {
+  if (!(await canOpenPage("/newsletters"))) return null;
   const session = await auth();
   const token = session?.accessToken;
   if (!token) {
@@ -26,7 +29,7 @@ export default async function NewslettersPage() {
   const account = session.user?.email ?? "";
   const [rules, tz] = await Promise.all([
     getNewsletterRules().catch(() => []),
-    primaryTz(token).catch(() => "UTC"),
+    primaryTz(token).catch(() => DEFAULT_TZ),
   ]);
 
   // Direct Gmail search for all configured newsletter rules (last 14 days, all mail — not limited to top 20 inbox messages).

@@ -1,4 +1,9 @@
-export const MASTER_ADMIN_EMAIL = "marcos97.lotr@gmail.com";
+// Server value: client components must receive it by prop, the variable does not exist in the browser.
+export function masterAdminEmail(raw?: string): string {
+  const email = (raw ?? "").trim().toLowerCase();
+  return email.includes("@") ? email : "marcos97.lotr@gmail.com";
+}
+export const MASTER_ADMIN_EMAIL = masterAdminEmail(process.env.MASTER_ADMIN_EMAIL);
 
 export const APP_MODULES = [
   { href: "/", label: "Hoje", description: "Painel principal do dia, agenda e tarefas urgentes" },
@@ -71,16 +76,17 @@ export function isAdminEmail(email: string | null | undefined, config: AccessCon
   return Boolean(rule && rule.active && rule.role === "admin");
 }
 
-export function resolveUserAccess(
-  email: string | null | undefined,
-  config: AccessConfig,
-): {
+export type UserAccess = {
   email: string;
   isMaster: boolean;
   isAdmin: boolean;
   active: boolean;
   allowedModules: ModulePath[];
-} {
+  unavailable?: boolean; // the rules could not be read, so access is refused for now
+};
+
+// `config` is null when the rules could not be loaded: everyone but the Master Admin is refused (fail closed).
+export function resolveUserAccess(email: string | null | undefined, config: AccessConfig | null): UserAccess {
   const norm = normalizeEmail(email);
   if (!norm) {
     return { email: "", isMaster: false, isAdmin: false, active: false, allowedModules: [] };
@@ -93,6 +99,9 @@ export function resolveUserAccess(
       active: true,
       allowedModules: [...ALL_MODULE_PATHS],
     };
+  }
+  if (!config) {
+    return { email: norm, isMaster: false, isAdmin: false, active: false, allowedModules: [], unavailable: true };
   }
   const rule = config.users[norm];
   if (rule) {

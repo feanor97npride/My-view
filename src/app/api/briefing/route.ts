@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import { generateDailyBriefingWithAI } from "@/lib/gmail";
 import { setCachedDailyBriefing } from "@/lib/prefs";
 
 export async function POST(req: Request) {
+  const denied = await denyApi("home");
+  if (denied) return denied;
   const session = await auth();
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Sessão expirada." }, { status: 401 });

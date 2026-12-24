@@ -6,7 +6,6 @@ import { BentoCard, SectionHeader } from "@/components/ui";
 import {
   ALL_MODULE_PATHS,
   APP_MODULES,
-  MASTER_ADMIN_EMAIL,
   type AccessConfig,
   type ModulePath,
   type UserAccessRule,
@@ -18,9 +17,11 @@ const BASIC_MODULES: ModulePath[] = ["/", "/semana", "/emails"];
 export default function AdminView({
   initialConfig,
   knownEmails,
+  masterAdmin,
 }: {
   initialConfig: AccessConfig;
   knownEmails: string[];
+  masterAdmin: string;
 }) {
   const router = useRouter();
   const [config, setConfig] = useState<AccessConfig>(initialConfig);
@@ -37,7 +38,7 @@ export default function AdminView({
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const configuredUsers = Object.values(config.users).sort((a, b) => a.email.localeCompare(b.email));
-  const unlistedKnown = knownEmails.filter((e) => e !== MASTER_ADMIN_EMAIL && !(e in config.users));
+  const unlistedKnown = knownEmails.filter((e) => e !== masterAdmin && !(e in config.users));
   const totalAdmins = 1 + configuredUsers.filter((u) => u.active && u.role === "admin").length;
   const totalActive = 1 + configuredUsers.filter((u) => u.active).length;
 
@@ -157,7 +158,7 @@ export default function AdminView({
       <section aria-label="Resumo de acessos" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="kpi-tile p-4">
           <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-mute">Admin Master</div>
-          <div className="mt-1 truncate font-display text-sm font-bold text-primary">{MASTER_ADMIN_EMAIL}</div>
+          <div className="mt-1 truncate font-display text-sm font-bold text-primary">{masterAdmin}</div>
         </div>
         <div className="kpi-tile p-4">
           <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-mute">Administradores</div>
@@ -320,7 +321,7 @@ export default function AdminView({
           <div className="kpi-tile flex flex-wrap items-center justify-between gap-3 p-4">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display text-sm font-bold text-ink">{MASTER_ADMIN_EMAIL}</span>
+                <span className="font-display text-sm font-bold text-ink">{masterAdmin}</span>
                 <span className="chip chip-primary">Admin Master</span>
                 <span className="chip chip-green">Ativo</span>
               </div>

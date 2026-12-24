@@ -13,3 +13,19 @@ export function isAllowedEmail(
   if (list.includes("*")) return true;
   return list.includes(profile.email.trim().toLowerCase());
 }
+
+const configuredEmails = () => process.env.ALLOWED_EMAILS?.trim() || process.env.ALLOWED_EMAIL?.trim() || "";
+
+// First address of the allowlist: the original owner, who inherits data saved before accounts were separated.
+export function primaryAllowedEmail(raw: string = configuredEmails()): string | null {
+  const first = raw
+    .split(/[\s,;]+/)
+    .map((s) => s.replace(/^["']+|["']+$/g, "").trim().toLowerCase())
+    .find((s) => s && s !== "*");
+  return first ?? null;
+}
+
+// `user_email` values an account may read. Rows without an owner ('') belong to the primary account only.
+export function readableOwners(email: string, primary: string | null = primaryAllowedEmail()): string[] {
+  return email && email === primary ? [email, ""] : [email];
+}

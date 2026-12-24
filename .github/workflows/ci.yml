@@ -17,9 +17,5 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run lint
-      - name: Run unit test scripts
-        run: |
-          for f in scripts/test-*.ts; do
-            echo "Running $f"
-            npx --yes tsx "$f"
-          done
+      - run: npm test
+      - run: npm run build

@@ -1,8 +1,10 @@
 import { auth } from "@/auth";
+import { canOpenPage } from "@/lib/api-guard";
 import { primaryTz } from "@/lib/calendar";
 import { canonicalStatus, completedDates, countByDay, openTasks } from "@/lib/clickup";
 import { CATEGORIES } from "@/lib/email-rules";
 import { emailCounts } from "@/lib/gmail";
+import { DEFAULT_TZ } from "@/lib/task-dates";
 import IndicadoresView, { type ListRow, type MailRow, type StatusRow } from "./indicadores-view";
 
 export const metadata = { title: "Indicadores" };
@@ -24,12 +26,13 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export default async function Indicadores() {
+  if (!(await canOpenPage("/indicadores"))) return null;
   const session = await auth();
   const [tasks, done, mail, tz] = await Promise.all([
     openTasks().catch((e: Error) => e),
     completedDates().catch((e: Error) => e),
     emailCounts().catch((e: Error) => e),
-    session?.accessToken ? primaryTz(session.accessToken).catch(() => "UTC") : "UTC",
+    session?.accessToken ? primaryTz(session.accessToken).catch(() => DEFAULT_TZ) : DEFAULT_TZ,
   ]);
 
   const tasksOk = Array.isArray(tasks);

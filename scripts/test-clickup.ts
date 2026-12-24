@@ -2,14 +2,24 @@
 import assert from "node:assert/strict";
 import { bucketOf, canonicalStatus, countByDay } from "../src/lib/clickup.ts";
 
-const now = new Date(2026, 10, 16, 10, 0, 0); // 16 Nov 2026, 10:00 local
-const at = (d: number, h = 12) => new Date(2026, 10, d, h, 0, 0);
+const SP = "America/Sao_Paulo";
+const sp = (d: number, hhmm = "09:00") => new Date(`2026-11-${d}T${hhmm}:00-03:00`);
+const now = sp(16, "10:00");
 
-assert.equal(bucketOf(null, now), "nodate");
-assert.equal(bucketOf(at(15), now), "overdue");
-assert.equal(bucketOf(at(16, 23), now), "today");
-assert.equal(bucketOf(at(18), now), "week");
-assert.equal(bucketOf(at(30), now), "later");
+assert.equal(bucketOf(null, now, SP), "nodate");
+assert.equal(bucketOf(sp(15), now, SP), "overdue");
+assert.equal(bucketOf(sp(16, "23:00"), now, SP), "today");
+assert.equal(bucketOf(sp(18), now, SP), "week");
+assert.equal(bucketOf(sp(23), now, SP), "week");
+assert.equal(bucketOf(sp(24), now, SP), "later");
+
+// After 21h in Brasília the UTC clock is already on the next day: "today" must not move with it
+const night = sp(16, "22:30");
+assert.equal(bucketOf(sp(16), night, SP), "today");
+assert.equal(bucketOf(sp(17), night, SP), "week");
+assert.equal(bucketOf(sp(15, "23:30"), night, SP), "overdue");
+// A task due today (saved at 09:00 local) stays "today" all day and is overdue from the next one
+assert.equal(bucketOf(sp(16), sp(17, "00:01"), SP), "overdue");
 
 // countByDay: 3 days ending 16 Nov in Sao Paulo (UTC-3), zero-filled, oldest first
 const days = countByDay(

@@ -1,6 +1,7 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import { createCalendarEvent, deleteCalendarEvent, primaryTz } from "@/lib/calendar";
 import { createClickupTask, deleteClickupTask, inScopeList } from "@/lib/clickup";
 import { MAX_RULES, isCategory, normalizeRule } from "@/lib/email-rules";
@@ -8,7 +9,7 @@ import { archiveEmail, createFollowupDraft, createReplyDraftWithAI, createTempla
 import { deleteTaskOrigin, saveTaskOrigin } from "@/lib/links";
 import { logWarn } from "@/lib/logger";
 import { getCustomCategories, getDefaultClickupList, getEmailRules, getSnoozedEmails, setEmailRules, setSnoozedEmails } from "@/lib/prefs";
-import { isDayKey, isPostpone, postponeKey } from "@/lib/task-dates";
+import { DEFAULT_TZ, isDayKey, isPostpone, postponeKey } from "@/lib/task-dates";
 
 type Payload =
   | { action: "archive" | "unarchive"; id: string }
@@ -42,6 +43,10 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "Requisição inválida." }, { status: 400 });
   }
+
+  // Hoje and Semana also schedule calendar blocks through this route; everything else is mailbox-only.
+  const denied = await denyApi(body?.action === "schedule" || body?.action === "unschedule" ? "agenda" : "emails");
+  if (denied) return denied;
 
   try {
     if (body.action === "archive" && typeof body.id === "string" && body.id) {
@@ -131,7 +136,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
     if (body.action === "snooze" && typeof body.emailId === "string" && body.emailId) {
-      const tz = await primaryTz(token).catch(() => "UTC");
+      const tz = await primaryTz(token).catch(() => DEFAULT_TZ);
       const until = isDayKey(body.date) ? body.date : isPostpone(body.kind) ? postponeKey(body.kind, new Date(), tz) : postponeKey("tomorrow", new Date(), tz);
       const current = await getSnoozedEmails().catch(() => ({}));
       await setSnoozedEmails({ ...current, [body.emailId]: until });

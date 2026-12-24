@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { getCurrentUserAccess } from "@/lib/access";
+import { denyApi } from "@/lib/api-guard";
 import { setMonthlyBudget } from "@/lib/finance";
 import { parseCurrencyToCents } from "@/lib/finance-model";
 
@@ -10,10 +10,8 @@ export async function PUT(req: Request) {
   if (!email) {
     return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   }
-  const access = await getCurrentUserAccess();
-  if (!access.active || !access.allowedModules.includes("/financeiro")) {
-    return NextResponse.json({ error: "Sem permissão para o módulo Financeiro" }, { status: 403 });
-  }
+  const denied = await denyApi("finance");
+  if (denied) return denied;
 
   let body: { budget?: string | number; budgetCents?: number };
   try {

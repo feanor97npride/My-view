@@ -2,6 +2,7 @@ import { neon } from "@neondatabase/serverless";
 import crypto from "node:crypto";
 import {
   addMonthsToDate,
+  currentMonthKey,
   shiftMonthKey,
   type FinanceScope,
   type FinanceStatus,
@@ -9,6 +10,8 @@ import {
   type FinanceType,
   type PaymentMethod,
 } from "./finance-model";
+import { logError } from "./logger";
+import { ensureFinanceSchema } from "./schema";
 
 let tablesEnsured = false;
 
@@ -21,38 +24,7 @@ function getSql() {
 export async function ensureFinanceTables(): Promise<void> {
   if (tablesEnsured) return;
   const sql = getSql();
-  await sql`
-    CREATE TABLE IF NOT EXISTS finance_transactions (
-      id text PRIMARY KEY,
-      user_email text NOT NULL,
-      type text NOT NULL,
-      scope text NOT NULL DEFAULT 'pf',
-      title text NOT NULL,
-      amount_cents integer NOT NULL,
-      category text NOT NULL,
-      tx_date text NOT NULL,
-      status text NOT NULL DEFAULT 'paid',
-      payment_method text NOT NULL DEFAULT 'pix',
-      is_recurring boolean NOT NULL DEFAULT false,
-      recurrence_group_id text,
-      notes text NOT NULL DEFAULT '',
-      created_at timestamptz NOT NULL DEFAULT now()
-    )
-  `;
-  await sql`ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT 'pf'`;
-  await sql`ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS is_recurring boolean NOT NULL DEFAULT false`;
-  await sql`ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS recurrence_group_id text`;
-  await sql`
-    CREATE INDEX IF NOT EXISTS finance_transactions_user_date_idx
-    ON finance_transactions (user_email, tx_date DESC, created_at DESC)
-  `;
-  await sql`
-    CREATE TABLE IF NOT EXISTS finance_settings (
-      user_email text PRIMARY KEY,
-      monthly_budget_cents integer NOT NULL DEFAULT 0,
-      updated_at timestamptz NOT NULL DEFAULT now()
-    )
-  `;
+  await ensureFinanceSchema(sql);
   tablesEnsured = true;
 }
 
@@ -84,6 +56,8 @@ export async function loadFinanceWindow(
 ): Promise<{ transactions: FinanceTransaction[]; budgetCents: number }> {
   await ensureFinanceTables();
   const sql = getSql();
+  // Failing to extend a series must not hide what is already saved.
+  await extendOpenSeries(userEmail, monthKey).catch((err) => logError("finance", "Falha ao estender recorrências", err));
   const startMonth = shiftMonthKey(monthKey, -5);
   const startDate = `${startMonth}-01`;
   const endDate = `${monthKey}-31`;
@@ -124,6 +98,7 @@ export type CreateTransactionInput = {
   isRecurring?: boolean;
   notes?: string;
   repeatMonths?: number; // 1..24
+  openEnded?: boolean; // recurring without an end date: later months are created on demand
 };
 
 export async function createFinanceTransactions(
@@ -133,11 +108,12 @@ export async function createFinanceTransactions(
   await ensureFinanceTables();
   const sql = getSql();
   const isRecurring = Boolean(input.isRecurring);
+  const openEnded = isRecurring && Boolean(input.openEnded);
   const defaultMonths = isRecurring ? 12 : 1;
-  const repeat = Math.min(24, Math.max(1, Math.round(input.repeatMonths ?? defaultMonths)));
+  const repeat = openEnded ? 12 : Math.min(24, Math.max(1, Math.round(input.repeatMonths ?? defaultMonths)));
   const scope: FinanceScope = input.scope === "pj" ? "pj" : "pf";
   const groupId = isRecurring || repeat > 1 ? crypto.randomUUID() : null;
-  const created: FinanceTransaction[] = [];
+  const queries = [];
 
   for (let i = 0; i < repeat; i++) {
     const id = crypto.randomUUID();
@@ -147,7 +123,7 @@ export async function createFinanceTransactions(
     const status: FinanceStatus = i === 0 ? input.status : "pending";
     const notes = (input.notes ?? "").trim();
 
-    const rows = await sql`
+    queries.push(sql`
       INSERT INTO finance_transactions (
         id, user_email, type, scope, title, amount_cents, category, tx_date, status, payment_method, is_recurring, recurrence_group_id, notes
       )
@@ -155,12 +131,73 @@ export async function createFinanceTransactions(
         ${id}, ${userEmail}, ${input.type}, ${scope}, ${title}, ${input.amountCents}, ${input.category}, ${txDate}, ${status}, ${input.paymentMethod}, ${isRecurring}, ${groupId}, ${notes}
       )
       RETURNING id, type, scope, title, amount_cents, category, tx_date, status, payment_method, is_recurring, recurrence_group_id, notes, created_at
-    `;
-    if (rows[0]) {
-      created.push(mapRow(rows[0] as Record<string, unknown>));
-    }
+    `);
+  }
+  if (openEnded) {
+    queries.push(sql`
+      INSERT INTO finance_series (id, user_email, start_date, generated_months)
+      VALUES (${groupId}, ${userEmail}, ${input.date}, ${repeat})`);
   }
 
+  // One transaction: either the whole series is saved or nothing is.
+  const results = await sql.transaction(queries);
+  return results.slice(0, repeat).map((rows) => mapRow(rows[0] as Record<string, unknown>));
+}
+
+const MAX_MONTHS_AHEAD = 24;
+
+/**
+ * Creates the missing months of open-ended series up to `monthKey` (at most 24 months from now).
+ * New months copy the latest entry, so a changed rent carries on. The month counter lives in
+ * finance_series, so an entry the user deleted is never created again.
+ */
+export async function extendOpenSeries(userEmail: string, monthKey: string, now = new Date()): Promise<number> {
+  const sql = getSql();
+  const limit = shiftMonthKey(currentMonthKey(now), MAX_MONTHS_AHEAD);
+  const target = monthKey < limit ? monthKey : limit;
+  const series = await sql`
+    SELECT id, start_date, generated_months FROM finance_series
+    WHERE user_email = ${userEmail} AND active`;
+
+  let created = 0;
+  for (const s of series) {
+    const groupId = String(s.id);
+    const startDate = String(s.start_date);
+    const from = Number(s.generated_months);
+    let to = from;
+    while (addMonthsToDate(startDate, to).slice(0, 7) <= target) to++;
+    if (to === from) continue;
+
+    const last = await sql`
+      SELECT type, scope, title, amount_cents, category, payment_method, is_recurring, notes
+      FROM finance_transactions
+      WHERE user_email = ${userEmail} AND recurrence_group_id = ${groupId}
+      ORDER BY tx_date DESC LIMIT 1`;
+    const t = last[0];
+    if (!t || !t.is_recurring) {
+      // Every entry was deleted, or the latest one is no longer marked as recurring: the series is over.
+      await sql`UPDATE finance_series SET active = false WHERE id = ${groupId} AND user_email = ${userEmail}`;
+      continue;
+    }
+    const queries = [];
+    for (let i = from; i < to; i++) {
+      // The fixed id makes two simultaneous requests create the month only once.
+      queries.push(sql`
+        INSERT INTO finance_transactions (
+          id, user_email, type, scope, title, amount_cents, category, tx_date, status, payment_method, is_recurring, recurrence_group_id, notes
+        )
+        VALUES (
+          ${`${groupId}:${i}`}, ${userEmail}, ${t.type}, ${t.scope}, ${t.title}, ${t.amount_cents}, ${t.category},
+          ${addMonthsToDate(startDate, i)}, 'pending', ${t.payment_method}, true, ${groupId}, ${t.notes}
+        )
+        ON CONFLICT (id) DO NOTHING`);
+    }
+    queries.push(sql`
+      UPDATE finance_series SET generated_months = GREATEST(generated_months, ${to}::int)
+      WHERE id = ${groupId} AND user_email = ${userEmail}`);
+    await sql.transaction(queries);
+    created += to - from;
+  }
   return created;
 }
 
@@ -244,13 +281,16 @@ export async function deleteFinanceTransaction(
     const groupId = targetRows[0].recurrence_group_id ? String(targetRows[0].recurrence_group_id) : null;
     const txDate = String(targetRows[0].tx_date ?? "");
     if (groupId) {
-      const deleted = await sql`
-        DELETE FROM finance_transactions
-        WHERE user_email = ${userEmail}
-          AND recurrence_group_id = ${groupId}
-          AND tx_date >= ${txDate}
-        RETURNING id
-      `;
+      const [deleted] = await sql.transaction([
+        sql`
+          DELETE FROM finance_transactions
+          WHERE user_email = ${userEmail}
+            AND recurrence_group_id = ${groupId}
+            AND tx_date >= ${txDate}
+          RETURNING id`,
+        // Otherwise the deleted months would be created again.
+        sql`UPDATE finance_series SET active = false WHERE id = ${groupId} AND user_email = ${userEmail}`,
+      ]);
       return { deletedCount: deleted.length, deletedIds: deleted.map((r) => String(r.id)) };
     }
   }

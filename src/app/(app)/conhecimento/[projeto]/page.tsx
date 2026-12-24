@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BentoCard } from "@/components/ui";
+import { canOpenPage } from "@/lib/api-guard";
 import { carregarBase } from "@/lib/kb-store";
 import AprendizadosView from "./aprendizados-view";
 
@@ -11,6 +12,7 @@ export default async function ProjetoConhecimentoPage({
 }: {
   params: Promise<{ projeto: string }>;
 }) {
+  if (!(await canOpenPage("/conhecimento"))) return null;
   const { projeto: projetoId } = await params;
   const { base, erro } = carregarBase();
 

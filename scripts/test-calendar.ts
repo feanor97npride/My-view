@@ -1,6 +1,13 @@
 // Run: node --experimental-strip-types --no-warnings scripts/test-calendar.ts
 import assert from "node:assert/strict";
-import { buildRecurrenceRule, busyHours, dayWindow, eventOccursOnDay, pickCalendars, toEvent } from "../src/lib/calendar.ts";
+import { buildRecurrenceRule, busyHours, dayWindow, eventOccursOnDay, pickCalendars, timelineSlot, toEvent } from "../src/lib/calendar.ts";
+
+// Cache slot: stable for 3 minutes, and never crosses local midnight (even with 45-minute offsets)
+const slot = (s: string) => timelineSlot(new Date(s)).toISOString();
+assert.equal(slot("2026-11-16T15:00:00.001Z"), slot("2026-11-16T15:02:59.999Z"));
+assert.notEqual(slot("2026-11-16T15:02:59Z"), slot("2026-11-16T15:03:00Z"));
+assert.equal(slot("2026-11-17T03:00:01Z"), "2026-11-17T03:00:00.000Z"); // midnight in Sao Paulo
+assert.equal(slot("2026-11-16T18:15:01Z"), "2026-11-16T18:15:00.000Z"); // midnight in Kathmandu
 
 // Sao Paulo (UTC-3, no DST): 12:00 local on 16 Nov = 15:00Z
 let w = dayWindow(new Date("2026-11-16T15:00:00Z"), "America/Sao_Paulo");

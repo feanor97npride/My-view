@@ -1,3 +1,5 @@
+import { DEFAULT_TZ, dayKey } from "./task-dates";
+
 export type FinanceType = "income" | "expense";
 export type FinanceStatus = "paid" | "pending";
 export type FinanceScope = "pf" | "pj";
@@ -77,7 +79,7 @@ export function getPaymentMethodLabel(method: PaymentMethod): string {
 
 /**
  * Parses flexible BRL / numeric currency input into integer cents (> 0).
- * Accepts formats like "1.250,50", "1250.50", "R$ 89,90", "45", "45,5".
+ * Accepts formats like "1.250", "1.250,50", "1250.50", "R$ 89,90", "45", "45,5".
  */
 export function parseCurrencyToCents(raw: string | number): number | null {
   if (typeof raw === "number") {
@@ -106,9 +108,10 @@ export function parseCurrencyToCents(raw: string | number): number | null {
   } else if (hasComma) {
     normalized = normalized.replace(",", ".");
   } else if (hasDot) {
-    // If multiple dots (e.g. 1.000.000), treat as thousands separators
+    // Several dots (1.000.000) or one dot before exactly 3 digits (1.250) are pt-BR thousands separators.
+    // Cents never have 3 digits, so "12.50" and "0.125" stay decimal.
     const dotCount = (normalized.match(/\./g) ?? []).length;
-    if (dotCount > 1) {
+    if (dotCount > 1 || /^[1-9]\d{0,2}\.\d{3}$/.test(normalized)) {
       normalized = normalized.replace(/\./g, "");
     }
   }
@@ -130,10 +133,9 @@ export function formatCurrencyBRL(cents: number): string {
   }).format(value);
 }
 
-export function currentMonthKey(now = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  return `${y}-${m}`;
+// Month containing `now` in `tz`, so server (UTC) and browser always agree.
+export function currentMonthKey(now = new Date(), tz = DEFAULT_TZ): string {
+  return dayKey(now, tz).slice(0, 7);
 }
 
 export function shiftMonthKey(monthKey: string, deltaMonths: number): string {

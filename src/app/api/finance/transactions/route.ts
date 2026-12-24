@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { getCurrentUserAccess } from "@/lib/access";
+import { denyApi } from "@/lib/api-guard";
 import { createFinanceTransactions, loadFinanceWindow } from "@/lib/finance";
 import {
   currentMonthKey,
@@ -11,6 +11,7 @@ import {
   type FinanceType,
   type PaymentMethod,
 } from "@/lib/finance-model";
+import { getUserTz } from "@/lib/user-tz";
 
 const VALID_METHODS = new Set<string>(PAYMENT_METHODS.map((p) => p.id));
 
@@ -20,10 +21,8 @@ async function requireFinanceUser(): Promise<{ email: string } | NextResponse> {
   if (!email) {
     return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   }
-  const access = await getCurrentUserAccess();
-  if (!access.active || !access.allowedModules.includes("/financeiro")) {
-    return NextResponse.json({ error: "Sem permissão para o módulo Financeiro" }, { status: 403 });
-  }
+  const denied = await denyApi("finance");
+  if (denied) return denied;
   return { email };
 }
 
@@ -33,7 +32,7 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const rawMonth = (searchParams.get("month") ?? "").trim();
-  const monthKey = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : currentMonthKey();
+  const monthKey = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : currentMonthKey(new Date(), await getUserTz());
 
   try {
     const data = await loadFinanceWindow(guard.email, monthKey);
@@ -67,6 +66,7 @@ export async function POST(req: Request) {
     isRecurring?: boolean;
     notes?: string;
     repeatMonths?: number;
+    openEnded?: boolean;
   };
   try {
     body = (await req.json()) as typeof body;
@@ -119,6 +119,7 @@ export async function POST(req: Request) {
       isRecurring,
       notes,
       repeatMonths,
+      openEnded: body.openEnded === true,
     });
     return NextResponse.json({ ok: true, created }, { status: 201 });
   } catch (err) {

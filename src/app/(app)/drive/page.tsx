@@ -1,6 +1,7 @@
 import { auth, signIn } from "@/auth";
 import DriveBoard from "@/components/drive-board";
 import Reconnect from "@/components/reconnect";
+import { canOpenPage } from "@/lib/api-guard";
 import { listDriveFiles, type DriveFile } from "@/lib/drive";
 
 export const metadata = { title: "Google Drive" };
@@ -11,6 +12,7 @@ async function reconnectGoogle() {
 }
 
 export default async function DrivePage() {
+  if (!(await canOpenPage("/drive"))) return null;
   const session = await auth();
   const token = session?.accessToken;
 

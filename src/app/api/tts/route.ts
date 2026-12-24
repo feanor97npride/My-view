@@ -1,6 +1,7 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import { getUserGoogleTtsKey } from "@/lib/prefs";
 
 // Sanitize text for Edge TTS SSML so emojis, XML chars (<, >, &) or control chars never break synthesis mid-newsletter.
@@ -51,6 +52,8 @@ async function createEdgeTtsStream(text: string, voiceName: string): Promise<Rea
 }
 
 export async function POST(req: Request) {
+  const denied = await denyApi();
+  if (denied) return denied;
   const session = await auth();
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Sessão expirada." }, { status: 401 });

@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import Reconnect from "@/components/reconnect";
+import { canOpenPage } from "@/lib/api-guard";
 import { listCalendars, pickCalendars } from "@/lib/calendar";
 import { CLICKUP_LISTS, normalizeClickupList } from "@/lib/clickup";
 import { CATEGORIES, MAX_RULES, QUEUE_CATEGORIES, isCategory, normalizeRule, slugifyCategory, type QueueCategory } from "@/lib/email-rules";
@@ -40,10 +41,17 @@ import {
   setUserGoogleTtsKey,
 } from "@/lib/prefs";
 
-async function save(formData: FormData) {
-  "use server";
+// Server actions are public endpoints: each one re-checks the session and the module permission.
+async function requireSettings(): Promise<{ accessToken: string }> {
   const session = await auth();
   if (!session?.accessToken) throw new Error("Não autenticado");
+  if (!(await canOpenPage("/configuracoes"))) throw new Error("Sem permissão para Configurações");
+  return { accessToken: session.accessToken };
+}
+
+async function save(formData: FormData) {
+  "use server";
+  const session = await requireSettings();
   // Only ids that really belong to this Google account are accepted.
   const available = await listCalendars(session.accessToken);
   const ids = formData.getAll("cal").map(String).filter((id) => available.some((c) => c.id === id));
@@ -55,8 +63,7 @@ async function save(formData: FormData) {
 
 async function saveWindow(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   await setMeetingWindow(normalizeWindow(formData.get("janela")));
   revalidatePath("/", "layout");
   redirect("/configuracoes?aviso=ok");
@@ -64,8 +71,7 @@ async function saveWindow(formData: FormData) {
 
 async function saveAutomations(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   await setAutomationPrefs({
     autoBriefing: formData.get("autoBriefing") === "1",
     autoReplan: formData.get("autoReplan") === "1",
@@ -77,8 +83,7 @@ async function saveAutomations(formData: FormData) {
 
 async function saveAwaitingDays(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   await setAwaitingDays(normalizeAwaitingDays(formData.get("prazo")));
   revalidatePath("/", "layout");
   redirect("/configuracoes?prazo=ok");
@@ -86,8 +91,7 @@ async function saveAwaitingDays(formData: FormData) {
 
 async function addAutoReadRule(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   const pattern = String(formData.get("pattern") ?? "").trim().toLowerCase();
   if (!pattern) redirect("/configuracoes?aba=emails");
   const current = await getAutoReadEmailRules().catch(() => []);
@@ -98,8 +102,7 @@ async function addAutoReadRule(formData: FormData) {
 
 async function removeAutoReadRule(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   const pattern = String(formData.get("pattern") ?? "").trim().toLowerCase();
   const current = await getAutoReadEmailRules().catch(() => []);
   await setAutoReadEmailRules(current.filter((p) => p !== pattern));
@@ -109,8 +112,7 @@ async function removeAutoReadRule(formData: FormData) {
 
 async function saveClickupList(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   await setDefaultClickupList(normalizeClickupList(formData.get("lista")));
   revalidatePath("/", "layout");
   redirect("/configuracoes?lista=ok");
@@ -118,8 +120,7 @@ async function saveClickupList(formData: FormData) {
 
 async function saveClickupToken(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   await setUserClickupToken(String(formData.get("token") ?? ""));
   revalidatePath("/", "layout");
   redirect("/configuracoes?token=ok");
@@ -127,8 +128,7 @@ async function saveClickupToken(formData: FormData) {
 
 async function saveGithubToken(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   await setUserGithubToken(String(formData.get("ghToken") ?? ""));
   revalidatePath("/", "layout");
   redirect("/configuracoes?gh=ok");
@@ -136,8 +136,7 @@ async function saveGithubToken(formData: FormData) {
 
 async function saveGoogleTtsKey(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   await setUserGoogleTtsKey(String(formData.get("ttsKey") ?? ""));
   revalidatePath("/", "layout");
   redirect("/configuracoes?tts=ok");
@@ -145,8 +144,7 @@ async function saveGoogleTtsKey(formData: FormData) {
 
 async function saveShortcuts(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   await setKeyboardShortcutsEnabled(formData.get("atalhos") === "1");
   revalidatePath("/", "layout");
   redirect("/configuracoes?atalhos=ok");
@@ -154,8 +152,7 @@ async function saveShortcuts(formData: FormData) {
 
 async function savePlan(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   const input = {
     perDay: formData.get("porDia"),
     start: formData.get("inicio"),
@@ -172,8 +169,7 @@ async function savePlan(formData: FormData) {
 
 async function addRule(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   const custom = await getCustomCategories().catch(() => []);
   const customIds = custom.map((c) => c.id);
   const rule = normalizeRule(
@@ -190,8 +186,7 @@ async function addRule(formData: FormData) {
 
 async function removeRule(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   const match = String(formData.get("match") ?? "");
   await setEmailRules((await getEmailRules()).filter((r) => r.match !== match));
   revalidatePath("/", "layout");
@@ -200,8 +195,7 @@ async function removeRule(formData: FormData) {
 
 async function addCustomCategory(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   const label = String(formData.get("label") ?? "").trim().slice(0, 40);
   const id = slugifyCategory(label);
   const queueRaw = String(formData.get("queue") ?? "trabalho");
@@ -219,8 +213,7 @@ async function addCustomCategory(formData: FormData) {
 
 async function removeCustomCategory(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   const id = String(formData.get("id") ?? "").trim().toLowerCase();
   const current = await getCustomCategories().catch(() => []);
   await setCustomCategories(current.filter((c) => c.id !== id));
@@ -230,8 +223,7 @@ async function removeCustomCategory(formData: FormData) {
 
 async function addTemplate(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   const label = String(formData.get("tplLabel") ?? "").trim();
   const body = String(formData.get("tplBody") ?? "").trim();
   if (!label || !body) redirect("/configuracoes?tpl=invalido");
@@ -243,8 +235,7 @@ async function addTemplate(formData: FormData) {
 
 async function removeTemplate(formData: FormData) {
   "use server";
-  const session = await auth();
-  if (!session?.accessToken) throw new Error("Não autenticado");
+  await requireSettings();
   const id = String(formData.get("tplId") ?? "");
   const current = await getReplyTemplates();
   await setReplyTemplates(current.filter((t) => t.id !== id));
@@ -269,6 +260,7 @@ export default async function Configuracoes({
 }: {
   searchParams: Promise<{ salvo?: string; erro?: string; regra?: string; tpl?: string; aviso?: string; auto?: string; autoread?: string; cat?: string; prazo?: string; lista?: string; token?: string; gh?: string; tts?: string; aba?: string; atalhos?: string; plano?: string }>;
 }) {
+  if (!(await canOpenPage("/configuracoes"))) return null;
   const [session, params] = await Promise.all([auth(), searchParams]);
   if (!session?.accessToken) {
     return (

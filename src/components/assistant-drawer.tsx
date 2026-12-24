@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import AssistantConfirmCard from "@/components/assistant-confirm-card";
 import VoiceInputButton from "@/components/voice-input-button";
+import { decisionFrom, sendDecision, type PendingView } from "@/lib/assistant-confirm";
 import { openInObsidian } from "@/lib/obsidian";
 import { canSpeak, speakPtBr, stopSpeaking } from "@/lib/voice";
 
@@ -55,6 +57,7 @@ export default function AssistantDrawer() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [memory, setMemory] = useState<string[]>([]);
+  const [pending, setPending] = useState<PendingView | null>(null);
   const [showMem, setShowMem] = useState(false);
   const [voiceAuto, setVoiceAuto] = useState(true);
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
@@ -94,9 +97,10 @@ export default function AssistantDrawer() {
     setTimeout(() => inputRef.current?.focus(), 20);
     fetch("/api/assistant")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { memory?: string[]; history?: Msg[] } | null) => {
+      .then((d: { memory?: string[]; history?: Msg[]; pending?: PendingView | null } | null) => {
         if (d?.memory) setMemory(d.memory);
         if (d?.history && messages.length === 0) setMessages(d.history);
+        if (d) setPending(d.pending ?? null);
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -104,7 +108,7 @@ export default function AssistantDrawer() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, sending]);
+  }, [messages, sending, pending]);
 
   if (!open) return null;
 
@@ -140,12 +144,46 @@ export default function AssistantDrawer() {
     stopSpeaking();
     setSpeakingIdx(null);
     setMessages([]);
+    setPending(null);
     await fetch("/api/assistant?clear=history", { method: "DELETE" }).catch(() => {});
+  };
+
+  const speakReply = (idx: number, text: string) => {
+    if (!voiceAuto || !canSpeak()) return;
+    speakPtBr(text, {
+      onStart: () => setSpeakingIdx(idx),
+      onEnd: () => setSpeakingIdx((cur) => (cur === idx ? null : cur)),
+    });
+  };
+
+  const decide = async (approve: boolean, typed?: string) => {
+    if (!pending || sending) return;
+    setError(null);
+    setSending(true);
+    const base: Msg[] = typed ? [...messages, { role: "user", content: typed }] : messages;
+    setMessages(base);
+    const j = await sendDecision(pending.id, approve);
+    setPending(null);
+    setSending(false);
+    if (j.error || !j.reply) {
+      setError(j.error ?? "Não foi possível confirmar.");
+      return;
+    }
+    if (j.memory) setMemory(j.memory);
+    setMessages([...base, { role: "assistant", content: j.reply }]);
+    speakReply(base.length, j.reply);
+    if (j.actions?.length) router.refresh();
   };
 
   const send = async (textOverride?: string) => {
     const content = (textOverride ?? input).trim();
     if (!content || sending) return;
+    const decision = pending ? decisionFrom(content) : null;
+    if (decision) {
+      if (!textOverride) setInput("");
+      await decide(decision === "yes", content);
+      return;
+    }
     setError(null);
     const nextHistory: Msg[] = [...messages, { role: "user", content }];
     setMessages(nextHistory);
@@ -163,6 +201,7 @@ export default function AssistantDrawer() {
         reply?: string;
         actions?: string[];
         memory?: string[];
+        pending?: PendingView | null;
         error?: string;
       };
       if (!res.ok) {
@@ -170,18 +209,14 @@ export default function AssistantDrawer() {
         return;
       }
       if (j.memory) setMemory(j.memory);
+      setPending(j.pending ?? null);
       const replyText = j.reply ?? "Pronto!";
       const replyIdx = nextHistory.length;
       setMessages((prev) => [
         ...prev,
         { role: "assistant", content: replyText, actions: j.actions },
       ]);
-      if (voiceAuto && canSpeak()) {
-        speakPtBr(replyText, {
-          onStart: () => setSpeakingIdx(replyIdx),
-          onEnd: () => setSpeakingIdx((cur) => (cur === replyIdx ? null : cur)),
-        });
-      }
+      speakReply(replyIdx, replyText);
       if (j.actions && j.actions.length > 0) {
         router.refresh();
       }
@@ -355,7 +390,7 @@ export default function AssistantDrawer() {
                       type="button"
                       onClick={() =>
                         openInObsidian({
-                          title: `Assistente ${new Date().toISOString().slice(0, 10)}`,
+                          title: `Assistente ${new Date().toLocaleDateString("en-CA")}`,
                           content: m.content,
                         })
                       }
@@ -368,6 +403,7 @@ export default function AssistantDrawer() {
               </div>
             ))
           )}
+          {pending && <AssistantConfirmCard pending={pending} busy={sending} onDecide={(ok) => void decide(ok)} />}
           {sending && (
             <div className="inline-flex items-center gap-2 rounded-2xl border border-line bg-bg px-3.5 py-2 text-xs text-mute">
               Pensando e verificando suas ferramentas…

@@ -4,6 +4,7 @@ import {
   buildCsvExport,
   buildMonthlyTrend,
   formatCurrencyBRL,
+  currentMonthKey,
   parseCurrencyToCents,
   shiftMonthKey,
   summarizeMonth,
@@ -16,6 +17,15 @@ assert.equal(parseCurrencyToCents("R$ 89,90"), 8990);
 assert.equal(parseCurrencyToCents("45"), 4500);
 assert.equal(parseCurrencyToCents("1250.50"), 125050);
 assert.equal(parseCurrencyToCents("1,250.50"), 125050);
+// pt-BR thousands separator without cents
+assert.equal(parseCurrencyToCents("1.250"), 125000);
+assert.equal(parseCurrencyToCents("R$ 3.500"), 350000);
+assert.equal(parseCurrencyToCents("250.000"), 25000000);
+assert.equal(parseCurrencyToCents("1.000.000"), 100000000);
+assert.equal(parseCurrencyToCents("12.50"), 1250);
+assert.equal(parseCurrencyToCents("12.5"), 1250);
+assert.equal(parseCurrencyToCents("0.125"), 13);
+assert.equal(parseCurrencyToCents(1.25), 125);
 assert.equal(parseCurrencyToCents("0"), null);
 assert.equal(parseCurrencyToCents("-50"), null);
 assert.equal(parseCurrencyToCents("abc"), null);
@@ -142,5 +152,10 @@ assert.ok(csv.startsWith("\uFEFFData;Tipo;Perfil;Recorrente;Descrição;"));
 assert.ok(csv.includes(";PF;Sim;Salário PF;"));
 assert.ok(csv.includes(";PJ;Não;Consultoria MVA (NF 102);"));
 assert.ok(csv.includes("-2500,00"));
+
+// The month follows Brasília, not the server clock: 31 Dec 23:00 there is already January in UTC
+assert.equal(currentMonthKey(new Date("2027-01-01T02:00:00Z")), "2026-12");
+assert.equal(currentMonthKey(new Date("2027-01-01T03:00:00Z")), "2027-01");
+assert.equal(currentMonthKey(new Date("2027-01-01T02:00:00Z"), "UTC"), "2027-01");
 
 console.log("finance: ok");

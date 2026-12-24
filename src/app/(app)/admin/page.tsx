@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { MASTER_ADMIN_EMAIL, getAccessConfig, getCurrentUserAccess, listKnownEmails } from "@/lib/access";
+import RetryNotice from "@/components/retry-notice";
 import AdminView from "./admin-view";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,11 @@ export default async function AdminPage() {
         </p>
       </header>
 
-      <AdminView initialConfig={config} knownEmails={knownEmails} />
+      {config ? (
+        <AdminView initialConfig={config} knownEmails={knownEmails} masterAdmin={MASTER_ADMIN_EMAIL} />
+      ) : (
+        <RetryNotice message="Não foi possível ler as regras de acesso agora. A edição fica bloqueada para não sobrescrever as permissões salvas." />
+      )}
     </main>
   );
 }

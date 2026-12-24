@@ -262,7 +262,7 @@ export default function AprendizadosView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `sintese-aprendizados-${new Date().toISOString().slice(0, 10)}.md`;
+    a.download = `sintese-aprendizados-${new Date().toLocaleDateString("en-CA")}.md`;
     document.body.appendChild(a);
     a.click();
     a.remove();

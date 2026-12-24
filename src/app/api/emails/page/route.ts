@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { denyApi } from "@/lib/api-guard";
 import { primaryTz } from "@/lib/calendar";
 import { gmailThreadUrl, shortDate } from "@/lib/email-view";
 import { syncEmails } from "@/lib/gmail";
 import { tasksByEmail } from "@/lib/links";
 import type { TriItem } from "@/lib/triage";
+import { DEFAULT_TZ } from "@/lib/task-dates";
 
 export async function GET(req: Request) {
+  const denied = await denyApi("emails");
+  if (denied) return denied;
   const session = await auth();
   const token = session?.accessToken;
   if (!token) {
@@ -22,7 +26,7 @@ export async function GET(req: Request) {
     const account = session.user?.email ?? "";
     const [mail, tz] = await Promise.all([
       syncEmails(token, pageToken),
-      primaryTz(token).catch(() => "UTC"),
+      primaryTz(token).catch(() => DEFAULT_TZ),
     ]);
     const now = new Date();
     const taskOf = await tasksByEmail(mail.emails.map((m) => m.id)).catch(() => ({}) as Record<string, string>);

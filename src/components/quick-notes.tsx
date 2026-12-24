@@ -97,7 +97,7 @@ export default function QuickNotes({ initialText, obsidianVault }: { initialText
             disabled={!text.trim()}
             onClick={() =>
               openInObsidian({
-                title: `Notas ${new Date().toISOString().slice(0, 10)}`,
+                title: `Notas ${new Date().toLocaleDateString("en-CA")}`,
                 content: text,
                 vault: obsidianVault,
               })

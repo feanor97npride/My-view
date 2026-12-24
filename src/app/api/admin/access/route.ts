@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import {
   MASTER_ADMIN_EMAIL,
-  getAccessConfig,
+  readAccessConfig,
   getCurrentUserAccess,
   listKnownEmails,
   normalizeEmail,
@@ -22,6 +22,12 @@ type Payload =
   | { action: "deleteUser"; email: string }
   | { action: "setDefaults"; defaultModules: string[] };
 
+const configUnavailable = () =>
+  NextResponse.json(
+    { error: "Não foi possível ler as regras de acesso agora. Nada foi alterado; tente novamente." },
+    { status: 503 },
+  );
+
 export async function GET() {
   const session = await auth();
   if (!session?.user?.email || session?.error === "RefreshAccessTokenError") {
@@ -31,7 +37,8 @@ export async function GET() {
   if (!access.isAdmin) {
     return NextResponse.json({ error: "Acesso restrito a administradores." }, { status: 403 });
   }
-  const [config, knownEmails] = await Promise.all([getAccessConfig(), listKnownEmails()]);
+  const [config, knownEmails] = await Promise.all([readAccessConfig().catch(() => null), listKnownEmails()]);
+  if (!config) return configUnavailable();
   return NextResponse.json({ ok: true, config, knownEmails, masterAdmin: MASTER_ADMIN_EMAIL });
 }
 
@@ -52,7 +59,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Requisição inválida." }, { status: 400 });
   }
 
-  const current = await getAccessConfig();
+  // Never save on top of defaults: that would erase every user's rules.
+  const current = await readAccessConfig().catch(() => null);
+  if (!current) return configUnavailable();
 
   if (body.action === "setDefaults") {
     const saved = await saveAccessConfig({
@@ -69,7 +78,7 @@ export async function POST(req: Request) {
     }
     if (email === MASTER_ADMIN_EMAIL) {
       return NextResponse.json(
-        { error: "O usuário Admin Master (marcos97.lotr@gmail.com) possui acesso total permanente e não pode ser restringido." },
+        { error: `O usuário Admin Master (${MASTER_ADMIN_EMAIL}) possui acesso total permanente e não pode ser restringido.` },
         { status: 400 },
       );
     }

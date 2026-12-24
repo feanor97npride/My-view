@@ -1,10 +1,12 @@
 import { cache, Suspense } from "react";
 import { auth, signOut } from "@/auth";
 import { getCurrentUserAccess } from "@/lib/access";
+import { can } from "@/lib/access-policy";
 import { primaryTz, upcomingTimed } from "@/lib/calendar";
 import { urgentTasksCount } from "@/lib/clickup";
 import { unreadActionCount } from "@/lib/gmail";
 import { getMeetingWindow, getSelectedCalendars } from "@/lib/prefs";
+import { DEFAULT_TZ } from "@/lib/task-dates";
 import AlertsPopup from "@/components/alerts-popup";
 import AssistantDrawer, { AssistantTrigger } from "@/components/assistant-drawer";
 import AudioMiniPlayer from "@/components/audio-mini-player";
@@ -38,15 +40,16 @@ function SignOut() {
 }
 
 const getLayoutChromeData = cache(async () => {
-  const session = await auth();
+  const [session, access] = await Promise.all([auth(), getCurrentUserAccess()]);
+  const token = can(access, "agenda") ? session?.accessToken : undefined;
   const [mailCount, taskCount, windowMin, selected, tz] = await Promise.all([
-    unreadActionCount().catch(() => 0),
-    urgentTasksCount().catch(() => 0),
+    can(access, "emails") ? unreadActionCount().catch(() => 0) : 0,
+    can(access, "tasks") ? urgentTasksCount().catch(() => 0) : 0,
     getMeetingWindow().catch(() => 30),
     getSelectedCalendars().catch(() => null),
-    session?.accessToken ? primaryTz(session.accessToken).catch(() => "UTC") : Promise.resolve("UTC"),
+    token ? primaryTz(token).catch(() => DEFAULT_TZ) : Promise.resolve(DEFAULT_TZ),
   ]);
-  const meetings = session?.accessToken ? await upcomingTimed(session.accessToken, selected).catch(() => []) : [];
+  const meetings = token ? await upcomingTimed(token, selected).catch(() => []) : [];
   const badges: Record<string, number> = { "/": taskCount, "/emails": mailCount };
 
   const nowMs = Date.now();
@@ -162,6 +165,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             allowedModules={access.allowedModules}
             isAdmin={access.isAdmin}
             active={access.active}
+            unavailable={access.unavailable}
           >
             {children}
           </RouteAccessGuard>

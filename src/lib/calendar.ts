@@ -1,5 +1,6 @@
 import { revalidateTag, unstable_cache } from "next/cache";
 import { cache } from "react";
+import { DEFAULT_TZ } from "./task-dates";
 import { getCurrentUserEmail } from "./user";
 
 // Read-only Google Calendar access for "today" (no SDK: plain REST keeps the dependency count down).
@@ -116,21 +117,24 @@ async function get<T>(path: string, token: string): Promise<T> {
 
 export type CalendarInfo = { id: string; name: string; primary: boolean };
 
-const cachedCalendarList = unstable_cache(
-  async (userEmail: string, token: string) => {
-    void userEmail;
-    const { items } = await get<{
-      items: { id: string; summary: string; summaryOverride?: string; primary?: boolean; timeZone?: string }[];
-    }>("/users/me/calendarList", token);
-    return items;
-  },
-  ["calendar-list"],
-  { revalidate: 600, tags: ["calendar"] },
-);
+// The caches below are keyed by account. The access token is captured, not part of the key:
+// it changes every hour for the same user and would otherwise discard the cache (and be written into it).
+const calendarItems = cache(async (token: string) => {
+  const userEmail = (await getCurrentUserEmail()) ?? "";
+  return unstable_cache(
+    async () => {
+      const { items } = await get<{
+        items: { id: string; summary: string; summaryOverride?: string; primary?: boolean; timeZone?: string }[];
+      }>("/users/me/calendarList", token);
+      return items;
+    },
+    ["calendar-list-v2", userEmail],
+    { revalidate: 600, tags: ["calendar"] },
+  )();
+});
 
 export const listCalendars = cache(async (token: string): Promise<CalendarInfo[]> => {
-  const userEmail = (await getCurrentUserEmail()) ?? "";
-  const items = await cachedCalendarList(userEmail, token);
+  const items = await calendarItems(token);
   return items.map((c) => ({ id: c.id, name: c.summaryOverride ?? c.summary, primary: !!c.primary }));
 });
 
@@ -141,9 +145,8 @@ export function pickCalendars<T extends { id: string }>(all: T[], selected: stri
 }
 
 export const primaryTz = cache(async (token: string): Promise<string> => {
-  const userEmail = (await getCurrentUserEmail()) ?? "";
-  const items = await cachedCalendarList(userEmail, token);
-  return items.find((c) => c.primary)?.timeZone ?? "UTC";
+  const items = await calendarItems(token);
+  return items.find((c) => c.primary)?.timeZone ?? DEFAULT_TZ;
 });
 
 // Hours covered by timed events, counting overlaps once.
@@ -162,22 +165,46 @@ export function busyHours(events: CalEvent[]): number {
   return total / 3_600_000;
 }
 
-async function fetchTimeline(token: string, nowIso: string, days: number, selected: string[] | null | undefined, userEmail: string) {
-  const now = new Date(nowIso);
-  const items = await cachedCalendarList(userEmail, token);
-  const tz = items.find((c) => c.primary)?.timeZone ?? "UTC";
+const TIMELINE_TTL_S = 180;
+
+// Requests inside the same 3-minute slot share one cached timeline. Slots line up with midnight in every
+// time zone, so a slot never mixes two days, and a new slot is a new key, so old data is never served.
+export const timelineSlot = (now: Date): Date =>
+  new Date(Math.floor(now.getTime() / (TIMELINE_TTL_S * 1000)) * TIMELINE_TTL_S * 1000);
+
+type RawTimeline = { tz: string; events: (Omit<CalEvent, "start" | "end"> & { start: string; end: string })[] };
+
+// Thrown so that a timeline missing a calendar is shown now but never cached.
+class PartialTimeline extends Error {
+  constructor(readonly result: RawTimeline) {
+    super("Uma ou mais agendas falharam");
+  }
+}
+
+async function fetchTimeline(
+  token: string,
+  now: Date,
+  days: number,
+  selected: string[] | null | undefined,
+  items: Awaited<ReturnType<typeof calendarItems>>,
+): Promise<RawTimeline> {
+  const tz = items.find((c) => c.primary)?.timeZone ?? DEFAULT_TZ;
   const start = dayWindow(now, tz).start;
   const end = dayWindow(new Date(now.getTime() + (days - 1) * 86_400_000), tz).end;
   const windowDayKeys = Array.from({ length: days }, (_, i) =>
     new Date(now.getTime() + i * 86_400_000).toLocaleDateString("en-CA", { timeZone: tz }),
   );
   const q = `singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(start.toISOString())}&timeMax=${encodeURIComponent(end.toISOString())}`;
-  // shortcut: a calendar that fails is skipped silently, so one bad calendar does not blank the whole day
+  // shortcut: a calendar that fails is skipped, so one bad calendar does not blank the whole day
+  let failed = false;
   const lists = await Promise.all(
     pickCalendars(items, selected).map((c) =>
       get<{ items: GEvent[] }>(`/calendars/${encodeURIComponent(c.id)}/events?${q}`, token)
         .then((r) => r.items.filter((e) => e.status !== "cancelled").map((e) => toEvent(e, c.summary)))
-        .catch(() => []),
+        .catch(() => {
+          failed = true;
+          return [];
+        }),
     ),
   );
   // Google Calendar returns all-day events using UTC midnight overlap, which can include tomorrow's all-day event in UTC-3.
@@ -185,35 +212,34 @@ async function fetchTimeline(token: string, nowIso: string, days: number, select
     .flat()
     .filter((e) => !e.allDay || windowDayKeys.some((dk) => eventOccursOnDay(e, dk, tz)))
     .sort((a, b) => a.start.getTime() - b.start.getTime());
-  return {
+  const result = {
     tz,
     events: events.map((e) => ({ ...e, start: e.start.toISOString(), end: e.end.toISOString() })),
   };
+  if (failed) throw new PartialTimeline(result);
+  return result;
 }
-
-const cachedTimeline = unstable_cache(
-  async (userEmail: string, dayKey: string, days: number, selectedKey: string, token: string, nowIso: string, selected: string[] | null | undefined) => {
-    void dayKey;
-    void selectedKey;
-    return fetchTimeline(token, nowIso, days, selected, userEmail);
-  },
-  ["calendar-timeline-v2"],
-  { revalidate: 180, tags: ["calendar"] },
-);
 
 // Events from the start of today through the end of day `days` (1 = today only).
 export const timeline = cache(async (token: string, now = new Date(), days = 1, selected?: string[] | null) => {
-  const userEmail = (await getCurrentUserEmail()) ?? "";
-  const dayKey = now.toISOString().slice(0, 10);
+  const [userEmail, items] = await Promise.all([getCurrentUserEmail(), calendarItems(token)]);
+  const slot = timelineSlot(now);
   const selectedKey = selected ? [...selected].sort().join(",") : "all";
-  const raw = await cachedTimeline(userEmail, dayKey, days, selectedKey, token, now.toISOString(), selected);
+  const raw = await unstable_cache(
+    () => fetchTimeline(token, slot, days, selected, items),
+    ["calendar-timeline-v3", userEmail ?? "", slot.toISOString(), String(days), selectedKey],
+    { revalidate: TIMELINE_TTL_S, tags: ["calendar"] },
+  )().catch((err) => {
+    if (err instanceof PartialTimeline) return err.result;
+    throw err;
+  });
   return {
     tz: raw.tz,
     events: raw.events.map((e) => ({ ...e, start: new Date(e.start), end: new Date(e.end) })),
   };
 });
 
-// Timed events of today still to end, as ISO strings, cached 60 s per user so the meeting banner
+// Timed events of today still to end, as ISO strings, cached up to 3 min per user so the meeting banner
 // in the shared layout does not call Google on every page. The browser keeps the countdown moving.
 export async function upcomingTimed(token: string, selected: string[] | null) {
   const t = await timeline(token, new Date(), 1, selected);
