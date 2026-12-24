@@ -20,7 +20,7 @@ import {
   setAssistantMemory,
   setQuickNotes,
 } from "@/lib/prefs";
-import { dayKey, dueForKey, isDayKey, isPostpone, postponeKey } from "@/lib/task-dates";
+import { DEFAULT_TZ, dayKey, dueForKey, isDayKey, isPostpone, postponeKey } from "@/lib/task-dates";
 
 type ChatMsg = { role: "user" | "assistant"; content: string };
 
@@ -247,7 +247,7 @@ export async function POST(req: Request) {
 
   // Carrega o contexto vivo do usuário em paralelo
   const [tz, selected, tasks, mail, notes, memory] = await Promise.all([
-    primaryTz(token).catch(() => "UTC"),
+    primaryTz(token).catch(() => DEFAULT_TZ),
     getSelectedCalendars().catch(() => null),
     can(access, "tasks") ? openTasks().catch(() => []) : [],
     can(access, "emails") ? syncEmails(token).catch(() => null) : null,

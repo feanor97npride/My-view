@@ -14,6 +14,9 @@ export function isDayKey(s: unknown): s is string {
   return d.toISOString().slice(0, 10) === s;
 }
 
+// Used when the calendar's own time zone is unknown (no Google session or Google unavailable).
+export const DEFAULT_TZ = "America/Sao_Paulo";
+
 export const dayKey = (d: Date, tz: string): string => d.toLocaleDateString("en-CA", { timeZone: tz });
 
 const toUtc = (key: string) => {

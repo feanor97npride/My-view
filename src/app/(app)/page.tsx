@@ -40,7 +40,7 @@ import {
   getQuickNotes,
   getSelectedCalendars,
 } from "@/lib/prefs";
-import { DEFAULT_PLAN, dayKey, freeBlocks, planOverdue, scoreTask, suggestPlan, zonedMs, type Candidate } from "@/lib/task-dates";
+import { DEFAULT_PLAN, DEFAULT_TZ, dayKey, freeBlocks, planOverdue, scoreTask, suggestPlan, zonedMs, type Candidate } from "@/lib/task-dates";
 import { extractFinance, filaOf, financeDueDays } from "@/lib/triage";
 
 export const metadata = { title: "MY-VIEW" };
@@ -90,7 +90,7 @@ export default async function Home() {
   const statuses: Record<string, string[]> = Object.fromEntries(statusEntries);
 
   const now = new Date();
-  const tz = today?.tz ?? "UTC";
+  const tz = today?.tz ?? DEFAULT_TZ;
   const hour = Number(now.toLocaleString("pt-BR", { hour: "numeric", hourCycle: "h23", timeZone: tz }));
   const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
   const first = session?.user?.name?.split(" ")[0] ?? "";
@@ -174,7 +174,7 @@ export default async function Home() {
   if (mailOk) {
     const dueSoon = mail.emails.filter((e) => {
       if (e.category !== "financeiro" || e.inInbox === false) return false;
-      const d = financeDueDays(extractFinance(`${e.subject} ${e.snippet}`).vencimento, now);
+      const d = financeDueDays(extractFinance(`${e.subject} ${e.snippet}`).vencimento, now, tz);
       return d !== null && d <= 3;
     }).length;
     if (dueSoon > 0) {

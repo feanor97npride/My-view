@@ -9,6 +9,7 @@ import { CLICKUP_LISTS, cachedListStatuses, openTasks } from "@/lib/clickup";
 import { gmailThreadUrl } from "@/lib/email-view";
 import { originsByTask } from "@/lib/links";
 import { getDefaultClickupList, getUserClickupToken } from "@/lib/prefs";
+import { DEFAULT_TZ } from "@/lib/task-dates";
 
 export const metadata = { title: "ClickUp" };
 
@@ -19,7 +20,7 @@ export default async function ClickupPage() {
   const [token, defaultListId, tz, tasks] = await Promise.all([
     getUserClickupToken().catch(() => null),
     getDefaultClickupList().catch(() => CLICKUP_LISTS[0].id),
-    session?.accessToken ? primaryTz(session.accessToken).catch(() => "UTC") : Promise.resolve("UTC"),
+    session?.accessToken ? primaryTz(session.accessToken).catch(() => DEFAULT_TZ) : Promise.resolve(DEFAULT_TZ),
     openTasks().catch((e: Error) => e),
   ]);
 

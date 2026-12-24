@@ -70,14 +70,15 @@ export const canonicalStatus = (s: string) => STATUS_ALIAS[s.trim().toLowerCase(
 const isClosed = (t: RawTask) => ["closed", "done"].includes(t.status.type);
 
 // Groups a task by how urgent it is relative to `now` (ms epoch of the due date).
-export function bucketOf(due: Date | null, now: Date): Task["bucket"] {
+// Compares calendar days in `tz`: due dates carry a filler hour (see dueForKey), so a task is only
+// overdue from the day after, not from that hour on.
+export function bucketOf(due: Date | null, now: Date, tz: string): Task["bucket"] {
   if (!due) return "nodate";
-  const t = due.getTime();
-  const endOfToday = new Date(now);
-  endOfToday.setHours(23, 59, 59, 999);
-  if (t < now.getTime()) return "overdue";
-  if (t <= endOfToday.getTime()) return "today";
-  if (t <= now.getTime() + 7 * 86_400_000) return "week";
+  const day = dayKey(due, tz);
+  const today = dayKey(now, tz);
+  if (day < today) return "overdue";
+  if (day === today) return "today";
+  if (day <= addDaysKey(today, 7)) return "week";
   return "later";
 }
 
@@ -96,7 +97,9 @@ export function countByDay(dates: Date[], days: number, tz: string, now = new Da
 }
 
 import { getUserClickupToken } from "./prefs";
+import { addDaysKey, dayKey } from "./task-dates";
 import { getCurrentUserEmail } from "./user";
+import { getUserTz } from "./user-tz";
 
 async function fetchLists(query: string, token: string): Promise<RawTask[]> {
   const all = await Promise.all(
@@ -144,7 +147,8 @@ async function requireClickup(): Promise<{ email: string; token: string }> {
 
 export const openTasks = cache(async (now = new Date()): Promise<Task[]> => {
   const { email, token } = await requireClickup();
-  return (await cachedOpenRaw(email, token))
+  const [raw, tz] = await Promise.all([cachedOpenRaw(email, token), getUserTz()]);
+  return raw
     .filter((t) => !isClosed(t))
     .map((t) => {
       const due = t.due_date ? new Date(Number(t.due_date)) : null;
@@ -157,7 +161,7 @@ export const openTasks = cache(async (now = new Date()): Promise<Task[]> => {
         priority: t.priority?.priority ?? null,
         due,
         subtasks: t.subtasks?.length ?? 0,
-        bucket: bucketOf(due, now),
+        bucket: bucketOf(due, now, tz),
         url: `https://app.clickup.com/t/${t.id}`,
       };
     })
@@ -165,13 +169,13 @@ export const openTasks = cache(async (now = new Date()): Promise<Task[]> => {
 });
 
 const cachedUrgentCount = unstable_cache(
-  async (scope: string, token: string) => {
+  async (scope: string, token: string, tz: string) => {
     const raw = await cachedOpenRaw(scope, token);
     const now = new Date();
     return raw
       .filter((t) => !isClosed(t))
       .filter((t) => {
-        const b = bucketOf(t.due_date ? new Date(Number(t.due_date)) : null, now);
+        const b = bucketOf(t.due_date ? new Date(Number(t.due_date)) : null, now, tz);
         return b === "overdue" || b === "today";
       }).length;
   },
@@ -183,7 +187,7 @@ const cachedUrgentCount = unstable_cache(
 export async function urgentTasksCount(): Promise<number> {
   const [email, token] = await Promise.all([getCurrentUserEmail(), getUserClickupToken()]);
   if (!token) return 0;
-  return cachedUrgentCount(email ?? "", token);
+  return cachedUrgentCount(email ?? "", token, await getUserTz());
 }
 
 // When tasks were completed during the last `days` days.

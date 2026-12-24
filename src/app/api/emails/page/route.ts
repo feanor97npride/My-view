@@ -6,6 +6,7 @@ import { gmailThreadUrl, shortDate } from "@/lib/email-view";
 import { syncEmails } from "@/lib/gmail";
 import { tasksByEmail } from "@/lib/links";
 import type { TriItem } from "@/lib/triage";
+import { DEFAULT_TZ } from "@/lib/task-dates";
 
 export async function GET(req: Request) {
   const denied = await denyApi("emails");
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
     const account = session.user?.email ?? "";
     const [mail, tz] = await Promise.all([
       syncEmails(token, pageToken),
-      primaryTz(token).catch(() => "UTC"),
+      primaryTz(token).catch(() => DEFAULT_TZ),
     ]);
     const now = new Date();
     const taskOf = await tasksByEmail(mail.emails.map((m) => m.id)).catch(() => ({}) as Record<string, string>);

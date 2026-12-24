@@ -355,7 +355,7 @@ export default function AssistantDrawer() {
                       type="button"
                       onClick={() =>
                         openInObsidian({
-                          title: `Assistente ${new Date().toISOString().slice(0, 10)}`,
+                          title: `Assistente ${new Date().toLocaleDateString("en-CA")}`,
                           content: m.content,
                         })
                       }

@@ -3,6 +3,7 @@ import FinanceBoard from "@/components/finance-board";
 import { canOpenPage } from "@/lib/api-guard";
 import { loadFinanceWindow } from "@/lib/finance";
 import { currentMonthKey, type FinanceTransaction } from "@/lib/finance-model";
+import { getUserTz } from "@/lib/user-tz";
 
 export const metadata = { title: "Financeiro" };
 
@@ -10,7 +11,8 @@ export default async function FinanceiroPage() {
   if (!(await canOpenPage("/financeiro"))) return null;
   const session = await auth();
   const email = session?.user?.email?.trim().toLowerCase() ?? "";
-  const month = currentMonthKey();
+  const tz = await getUserTz();
+  const month = currentMonthKey(new Date(), tz);
 
   let transactions: FinanceTransaction[] = [];
   let budgetCents = 0;
@@ -29,6 +31,7 @@ export default async function FinanceiroPage() {
   return (
     <FinanceBoard
       initialMonth={month}
+      timeZone={tz}
       initialTransactions={transactions}
       initialBudgetCents={budgetCents}
       initialError={error}

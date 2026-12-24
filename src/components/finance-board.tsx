@@ -23,9 +23,11 @@ import {
   type FinanceType,
   type PaymentMethod,
 } from "@/lib/finance-model";
+import { dayKey } from "@/lib/task-dates";
 
 type Props = {
   initialMonth: string;
+  timeZone: string;
   initialTransactions: FinanceTransaction[];
   initialBudgetCents: number;
   initialError?: string | null;
@@ -33,16 +35,9 @@ type Props = {
 
 type ListFilter = "all" | "income_pj" | "income_pf" | "income" | "expense" | "recurring" | "pending";
 
-function todayIsoInMonth(monthKey: string): string {
-  const now = new Date();
-  const curMonth = currentMonthKey(now);
-  if (monthKey === curMonth) {
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, "0");
-    const d = String(now.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
-  return `${monthKey}-01`;
+function todayIsoInMonth(monthKey: string, tz: string): string {
+  const today = dayKey(new Date(), tz);
+  return today.startsWith(`${monthKey}-`) ? today : `${monthKey}-01`;
 }
 
 function formatDateBr(iso: string): string {
@@ -53,6 +48,7 @@ function formatDateBr(iso: string): string {
 
 export default function FinanceBoard({
   initialMonth,
+  timeZone,
   initialTransactions,
   initialBudgetCents,
   initialError = null,
@@ -94,7 +90,7 @@ export default function FinanceBoard({
   const [mTitle, setMTitle] = useState("");
   const [mAmount, setMAmount] = useState("");
   const [mCategory, setMCategory] = useState("alimentacao");
-  const [mDate, setMDate] = useState(() => todayIsoInMonth(initialMonth));
+  const [mDate, setMDate] = useState(() => todayIsoInMonth(initialMonth, timeZone));
   const [mStatus, setMStatus] = useState<FinanceStatus>("paid");
   const [mMethod, setMMethod] = useState<PaymentMethod>("pix");
   const [mNotes, setMNotes] = useState("");
@@ -248,7 +244,7 @@ export default function FinanceBoard({
           title,
           amountCents: cents,
           category: qCategory,
-          date: todayIsoInMonth(month),
+          date: todayIsoInMonth(month, timeZone),
           status: "paid",
           paymentMethod: "pix",
         }),
@@ -284,7 +280,7 @@ export default function FinanceBoard({
     setMTitle("");
     setMAmount("");
     setMCategory(defaultType === "income" ? (scope === "pj" ? "freelance" : "salario") : "alimentacao");
-    setMDate(todayIsoInMonth(month));
+    setMDate(todayIsoInMonth(month, timeZone));
     setMStatus("paid");
     setMMethod("pix");
     setMNotes("");
@@ -661,10 +657,10 @@ export default function FinanceBoard({
             </div>
 
             <div className="flex items-center justify-between gap-2 sm:justify-end">
-              {month !== currentMonthKey() && (
+              {month !== currentMonthKey(new Date(), timeZone) && (
                 <button
                   type="button"
-                  onClick={() => fetchMonth(currentMonthKey())}
+                  onClick={() => fetchMonth(currentMonthKey(new Date(), timeZone))}
                   className="btn spring-btn py-1.5 text-xs"
                 >
                   Mês atual

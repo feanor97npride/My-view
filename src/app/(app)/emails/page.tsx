@@ -8,7 +8,7 @@ import { gmailThreadUrl, shortDate } from "@/lib/email-view";
 import { awaitingReply, syncEmails } from "@/lib/gmail";
 import { tasksByEmail } from "@/lib/links";
 import { getAwaitingDays, getCustomCategories, getKeyboardShortcutsEnabled, getReplyTemplates, getSnoozedEmails } from "@/lib/prefs";
-import { dayKey } from "@/lib/task-dates";
+import { DEFAULT_TZ, dayKey } from "@/lib/task-dates";
 import { FILAS, type TriItem } from "@/lib/triage";
 
 export const metadata = { title: "E-mails" };
@@ -44,7 +44,7 @@ export default async function Emails({ searchParams }: { searchParams: Promise<P
   // shortcut: a Gmail failure shows a banner instead of an error page
   const [mail, tz] = await Promise.all([
     syncEmails(token).catch((e: Error) => e),
-    primaryTz(token).catch(() => "UTC"),
+    primaryTz(token).catch(() => DEFAULT_TZ),
   ]);
   const waiting = mail instanceof Error ? null : await awaitingReply(token, account, awaitingDays).catch((e: Error) => e);
   const now = new Date();

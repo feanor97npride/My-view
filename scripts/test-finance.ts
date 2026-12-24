@@ -4,6 +4,7 @@ import {
   buildCsvExport,
   buildMonthlyTrend,
   formatCurrencyBRL,
+  currentMonthKey,
   parseCurrencyToCents,
   shiftMonthKey,
   summarizeMonth,
@@ -151,5 +152,10 @@ assert.ok(csv.startsWith("\uFEFFData;Tipo;Perfil;Recorrente;Descrição;"));
 assert.ok(csv.includes(";PF;Sim;Salário PF;"));
 assert.ok(csv.includes(";PJ;Não;Consultoria MVA (NF 102);"));
 assert.ok(csv.includes("-2500,00"));
+
+// The month follows Brasília, not the server clock: 31 Dec 23:00 there is already January in UTC
+assert.equal(currentMonthKey(new Date("2027-01-01T02:00:00Z")), "2026-12");
+assert.equal(currentMonthKey(new Date("2027-01-01T03:00:00Z")), "2027-01");
+assert.equal(currentMonthKey(new Date("2027-01-01T02:00:00Z"), "UTC"), "2027-01");
 
 console.log("finance: ok");

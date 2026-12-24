@@ -1,3 +1,5 @@
+import { DEFAULT_TZ, dayKey } from "./task-dates";
+
 export type FinanceType = "income" | "expense";
 export type FinanceStatus = "paid" | "pending";
 export type FinanceScope = "pf" | "pj";
@@ -131,10 +133,9 @@ export function formatCurrencyBRL(cents: number): string {
   }).format(value);
 }
 
-export function currentMonthKey(now = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  return `${y}-${m}`;
+// Month containing `now` in `tz`, so server (UTC) and browser always agree.
+export function currentMonthKey(now = new Date(), tz = DEFAULT_TZ): string {
+  return dayKey(now, tz).slice(0, 7);
 }
 
 export function shiftMonthKey(monthKey: string, deltaMonths: number): string {

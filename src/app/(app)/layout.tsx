@@ -6,6 +6,7 @@ import { primaryTz, upcomingTimed } from "@/lib/calendar";
 import { urgentTasksCount } from "@/lib/clickup";
 import { unreadActionCount } from "@/lib/gmail";
 import { getMeetingWindow, getSelectedCalendars } from "@/lib/prefs";
+import { DEFAULT_TZ } from "@/lib/task-dates";
 import AlertsPopup from "@/components/alerts-popup";
 import AssistantDrawer, { AssistantTrigger } from "@/components/assistant-drawer";
 import AudioMiniPlayer from "@/components/audio-mini-player";
@@ -46,7 +47,7 @@ const getLayoutChromeData = cache(async () => {
     can(access, "tasks") ? urgentTasksCount().catch(() => 0) : 0,
     getMeetingWindow().catch(() => 30),
     getSelectedCalendars().catch(() => null),
-    token ? primaryTz(token).catch(() => "UTC") : Promise.resolve("UTC"),
+    token ? primaryTz(token).catch(() => DEFAULT_TZ) : Promise.resolve(DEFAULT_TZ),
   ]);
   const meetings = token ? await upcomingTimed(token, selected).catch(() => []) : [];
   const badges: Record<string, number> = { "/": taskCount, "/emails": mailCount };

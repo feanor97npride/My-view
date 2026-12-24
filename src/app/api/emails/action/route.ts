@@ -9,7 +9,7 @@ import { archiveEmail, createFollowupDraft, createReplyDraftWithAI, createTempla
 import { deleteTaskOrigin, saveTaskOrigin } from "@/lib/links";
 import { logWarn } from "@/lib/logger";
 import { getCustomCategories, getDefaultClickupList, getEmailRules, getSnoozedEmails, setEmailRules, setSnoozedEmails } from "@/lib/prefs";
-import { isDayKey, isPostpone, postponeKey } from "@/lib/task-dates";
+import { DEFAULT_TZ, isDayKey, isPostpone, postponeKey } from "@/lib/task-dates";
 
 type Payload =
   | { action: "archive" | "unarchive"; id: string }
@@ -136,7 +136,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
     if (body.action === "snooze" && typeof body.emailId === "string" && body.emailId) {
-      const tz = await primaryTz(token).catch(() => "UTC");
+      const tz = await primaryTz(token).catch(() => DEFAULT_TZ);
       const until = isDayKey(body.date) ? body.date : isPostpone(body.kind) ? postponeKey(body.kind, new Date(), tz) : postponeKey("tomorrow", new Date(), tz);
       const current = await getSnoozedEmails().catch(() => ({}));
       await setSnoozedEmails({ ...current, [body.emailId]: until });

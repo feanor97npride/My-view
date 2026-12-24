@@ -75,6 +75,8 @@ assert.deepEqual(extractFinance("Boleto vence amanhã no valor R$ 99,00"), {
 const refNow = new Date("2026-11-18T12:00:00Z");
 assert.equal(financeDueDays("20/11", refNow), 2);
 assert.equal(financeDueDays("hoje", refNow), 0);
+// 31 Dec 22:00 in Brasília: "today" and the default year are still the local ones
+assert.equal(financeDueDays("31/12", new Date("2027-01-01T01:00:00Z")), 0);
 const finUrgente = mk("financeiro", true, "2026-11-18T10:00:00Z", "Banco <b@x.com>", "Fatura R$ 500,00 vence 20/11");
 assert.equal(buildQueue([acaoOld, finUrgente], null, refNow)[0].id, finUrgente.id);
 

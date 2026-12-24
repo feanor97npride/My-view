@@ -8,7 +8,7 @@ import { markEmailsRead } from "@/lib/gmail";
 import { originsByTask } from "@/lib/links";
 import { logWarn } from "@/lib/logger";
 import { getDefaultClickupList } from "@/lib/prefs";
-import { dayKey, dueForKey, isDayKey, isPostpone, postponeKey } from "@/lib/task-dates";
+import { DEFAULT_TZ, dayKey, dueForKey, isDayKey, isPostpone, postponeKey } from "@/lib/task-dates";
 
 type Payload =
   | { action: "complete"; taskId: string }
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
       }
       let dueMs: number | null = null;
       if (body.due === "today" || body.due === "tomorrow") {
-        const tz = await primaryTz(token).catch(() => "UTC");
+        const tz = await primaryTz(token).catch(() => DEFAULT_TZ);
         const key = body.due === "today" ? dayKey(new Date(), tz) : postponeKey("tomorrow", new Date(), tz);
         dueMs = dueForKey(key);
       }
@@ -101,7 +101,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
     if (body.action === "postpone" && isId(body.taskId)) {
-      const tz = await primaryTz(token).catch(() => "UTC");
+      const tz = await primaryTz(token).catch(() => DEFAULT_TZ);
       const key = isDayKey(body.date) ? body.date : isPostpone(body.kind) ? postponeKey(body.kind, new Date(), tz) : null;
       if (!key) return NextResponse.json({ error: "Data inválida." }, { status: 400 });
       const snap = await scoped(body.taskId);
