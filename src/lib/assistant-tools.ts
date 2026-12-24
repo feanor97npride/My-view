@@ -1,0 +1,291 @@
+// Assistant tools: definitions, which ones need the user's confirmation, and how each request becomes
+// a proposal the user can read. No network here on purpose: covered by scripts/test-assistant.ts.
+import { dayKey, isDayKey, isPostpone, postponeKey } from "./task-dates";
+
+export const TOOLS = [
+  {
+    name: "create_clickup_task",
+    description: "Cria uma nova tarefa no ClickUp para o usuário.",
+    input_schema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Título objetivo da tarefa" },
+        due: { type: "string", enum: ["today", "tomorrow", "none"], description: "Prazo da tarefa" },
+        description: { type: "string", description: "Descrição opcional" },
+      },
+      required: ["title"],
+    },
+  },
+  {
+    name: "complete_clickup_task",
+    description: "Marca uma tarefa existente do ClickUp como concluída usando seu taskId.",
+    input_schema: {
+      type: "object",
+      properties: {
+        taskId: { type: "string", description: "ID exato da tarefa no ClickUp" },
+      },
+      required: ["taskId"],
+    },
+  },
+  {
+    name: "postpone_clickup_task",
+    description: "Adia uma tarefa do ClickUp para amanhã, segunda-feira ou uma data YYYY-MM-DD.",
+    input_schema: {
+      type: "object",
+      properties: {
+        taskId: { type: "string", description: "ID exato da tarefa no ClickUp" },
+        when: { type: "string", description: "'tomorrow', 'monday' ou data 'YYYY-MM-DD'" },
+      },
+      required: ["taskId", "when"],
+    },
+  },
+  {
+    name: "create_calendar_event",
+    description: "Cria um evento ou bloco de foco na Google Agenda do usuário.",
+    input_schema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Título do evento/bloco" },
+        startIso: { type: "string", description: "Data/hora início em ISO 8601 com fuso (ex: 2026-11-21T10:00:00-03:00)" },
+        endIso: { type: "string", description: "Data/hora fim em ISO 8601 com fuso" },
+        description: { type: "string", description: "Descrição opcional" },
+      },
+      required: ["title", "startIso", "endIso"],
+    },
+  },
+  {
+    name: "create_gmail_draft",
+    description: "Cria um rascunho de resposta no Gmail dentro de uma conversa existente.",
+    input_schema: {
+      type: "object",
+      properties: {
+        threadId: { type: "string", description: "threadId do e-mail" },
+        to: { type: "string", description: "E-mail do destinatário" },
+        subject: { type: "string", description: "Assunto da conversa" },
+        body: { type: "string", description: "Texto completo do rascunho em português" },
+      },
+      required: ["threadId", "to", "subject", "body"],
+    },
+  },
+  {
+    name: "mark_emails_read",
+    description: "Marca um ou mais e-mails como lidos no Gmail.",
+    input_schema: {
+      type: "object",
+      properties: {
+        emailIds: { type: "array", items: { type: "string" }, description: "Lista de IDs de e-mail" },
+      },
+      required: ["emailIds"],
+    },
+  },
+  {
+    name: "append_quick_note",
+    description: "Adiciona uma anotação ou lembrete nas Notas Rápidas desta conta.",
+    input_schema: {
+      type: "object",
+      properties: {
+        note: { type: "string", description: "Texto curto da anotação" },
+      },
+      required: ["note"],
+    },
+  },
+  {
+    name: "save_memory",
+    description: "Salva uma preferência, contato VIP, regra pessoal ou fato duradouro na memória de longo prazo desta conta.",
+    input_schema: {
+      type: "object",
+      properties: {
+        fact: { type: "string", description: "Fato curto para lembrar no futuro" },
+      },
+      required: ["fact"],
+    },
+  },
+  {
+    name: "delete_memory",
+    description: "Remove um item da memória de longo prazo quando o usuário pedir para esquecer ou atualizar uma regra.",
+    input_schema: {
+      type: "object",
+      properties: {
+        match: { type: "string", description: "Trecho do texto ou número do item na memória" },
+      },
+      required: ["match"],
+    },
+  },
+  {
+    name: "search_personal_history",
+    description: "Busca por palavra-chave no histórico completo de e-mails sincronizados (inclusive lidos/arquivados), notas rápidas, tarefas do ClickUp e memória pessoal.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Termo, nome, assunto ou palavra-chave para buscar" },
+        scope: {
+          type: "string",
+          enum: ["all", "emails", "notes", "tasks", "memory"],
+          description: "Escopo da busca (padrão: all)",
+        },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "search_google_drive",
+    description: "Busca arquivos e documentos no Google Drive do usuário por nome ou conteúdo.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Termo de busca (ou vazio para arquivos recentes)" },
+        type: { type: "string", enum: ["all", "doc", "sheet", "slide", "pdf", "folder"], description: "Tipo de arquivo" },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "read_google_drive_file",
+    description: "Lê o conteúdo textual de um Google Doc, Planilha ou arquivo de texto do Google Drive pelo fileId.",
+    input_schema: {
+      type: "object",
+      properties: {
+        fileId: { type: "string", description: "ID do arquivo no Google Drive" },
+        mimeType: { type: "string", description: "mimeType retornado por search_google_drive" },
+      },
+      required: ["fileId"],
+    },
+  },
+];
+
+const READ_ONLY = new Set(["search_personal_history", "search_google_drive", "read_google_drive_file"]);
+// The user's own notes and memory: visible in the reply and easy to undo, so they run right away...
+const LOW_RISK = new Set(["save_memory", "append_quick_note"]);
+
+/**
+ * Everything that changes data waits for the user. ...except LOW_RISK tools, unless this turn already
+ * read e-mail or file contents: text written by third parties must not plant a memory by itself.
+ */
+export function needsConfirmation(tool: string, readThirdPartyContent: boolean): boolean {
+  if (READ_ONLY.has(tool)) return false;
+  return !LOW_RISK.has(tool) || readThirdPartyContent;
+}
+
+export const readsThirdPartyContent = (tool: string) => READ_ONLY.has(tool);
+
+export type PreparedAction = {
+  tool: string;
+  input: Record<string, string | string[]>; // exactly what will run; built from what the card shows
+  label: string;
+  details?: string;
+};
+
+export type PrepareContext = {
+  now: Date;
+  tz: string;
+  memory: string[];
+  emails: { id: string; sender: string; subject: string }[];
+  loadTask: (taskId: string) => Promise<{ title: string }>; // throws when out of scope
+};
+
+const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+const formatDay = (key: string) => key.split("-").reverse().join("/");
+
+// Validates the model's request and resolves names and dates, so the user confirms facts and not ids.
+export async function prepareAction(tool: string, raw: Record<string, unknown>, ctx: PrepareContext): Promise<PreparedAction> {
+  const str = (key: string) => (typeof raw[key] === "string" || typeof raw[key] === "number" ? String(raw[key]).trim() : "");
+  const need = (key: string, what: string) => {
+    const v = str(key);
+    if (!v) throw new Error(`Faltou informar ${what}.`);
+    return v;
+  };
+
+  switch (tool) {
+    case "create_clickup_task": {
+      const title = need("title", "o título da tarefa").slice(0, 200);
+      const due = str("due");
+      const dueKey = due === "today" ? dayKey(ctx.now, ctx.tz) : due === "tomorrow" ? postponeKey("tomorrow", ctx.now, ctx.tz) : "";
+      const description = str("description");
+      return {
+        tool,
+        input: { title, dueKey, description },
+        label: `Criar tarefa "${title}"${dueKey ? ` para ${formatDay(dueKey)}` : " sem prazo"}`,
+        ...(description ? { details: description } : {}),
+      };
+    }
+    case "complete_clickup_task": {
+      const taskId = need("taskId", "a tarefa");
+      const { title } = await ctx.loadTask(taskId);
+      return { tool, input: { taskId, title }, label: `Concluir a tarefa "${title}"` };
+    }
+    case "postpone_clickup_task": {
+      const taskId = need("taskId", "a tarefa");
+      const when = str("when") || "tomorrow";
+      if (!isDayKey(when) && !isPostpone(when)) throw new Error("Data inválida. Use tomorrow, monday ou YYYY-MM-DD.");
+      const dateKey = isDayKey(when) ? when : postponeKey(when as "tomorrow" | "monday", ctx.now, ctx.tz);
+      const { title } = await ctx.loadTask(taskId);
+      return { tool, input: { taskId, title, dateKey }, label: `Adiar a tarefa "${title}" para ${formatDay(dateKey)}` };
+    }
+    case "create_calendar_event": {
+      const title = need("title", "o título do evento").slice(0, 200);
+      const startIso = need("startIso", "o início");
+      const endIso = need("endIso", "o fim");
+      if (!ISO_WITH_ZONE.test(startIso) || !ISO_WITH_ZONE.test(endIso)) {
+        throw new Error("Use data e hora em ISO 8601 com fuso, por exemplo 2026-11-21T10:00:00-03:00.");
+      }
+      const start = new Date(startIso);
+      const end = new Date(endIso);
+      if (!(end.getTime() > start.getTime())) throw new Error("O fim precisa ser depois do início.");
+      const day = (d: Date) => formatDay(dayKey(d, ctx.tz));
+      const hour = (d: Date) => d.toLocaleTimeString("pt-BR", { timeZone: ctx.tz, hour: "2-digit", minute: "2-digit" });
+      const until = day(start) === day(end) ? hour(end) : `${day(end)} ${hour(end)}`;
+      const description = str("description");
+      return {
+        tool,
+        input: { title, startIso, endIso, description },
+        label: `Agendar "${title}" em ${day(start)}, das ${hour(start)} às ${until}`,
+        ...(description ? { details: description } : {}),
+      };
+    }
+    case "create_gmail_draft": {
+      const threadId = need("threadId", "a conversa");
+      const to = need("to", "o destinatário");
+      if (!EMAIL.test(to)) throw new Error("Destinatário inválido: informe um único endereço de e-mail.");
+      const subject = str("subject") || "(sem assunto)";
+      const body = need("body", "o texto do rascunho");
+      return {
+        tool,
+        input: { threadId, to, subject, body },
+        label: `Criar rascunho no Gmail para ${to} (não envia)`,
+        details: `Assunto: ${subject}\n\n${body}`,
+      };
+    }
+    case "mark_emails_read": {
+      const ids = new Set(Array.isArray(raw.emailIds) ? raw.emailIds.map(String) : []);
+      const found = ctx.emails.filter((e) => ids.has(e.id));
+      if (found.length === 0) throw new Error("Nenhum desses e-mails está na lista recente.");
+      return {
+        tool,
+        input: { emailIds: found.map((e) => e.id) },
+        label: `Marcar ${found.length === 1 ? "1 e-mail como lido" : `${found.length} e-mails como lidos`}`,
+        details: found.map((e) => `${e.sender}: ${e.subject}`).join("\n"),
+      };
+    }
+    case "append_quick_note": {
+      const note = need("note", "o texto da nota");
+      return { tool, input: { note }, label: `Anotar nas Notas rápidas: ${note}` };
+    }
+    case "save_memory": {
+      const fact = need("fact", "o que lembrar").slice(0, 200);
+      return { tool, input: { fact }, label: `Salvar na memória: ${fact}` };
+    }
+    case "delete_memory": {
+      const match = need("match", "o que esquecer").toLowerCase();
+      const n = Number(match);
+      const facts =
+        Number.isInteger(n) && n >= 1 && n <= ctx.memory.length
+          ? [ctx.memory[n - 1]]
+          : ctx.memory.filter((m) => m.toLowerCase().includes(match));
+      if (facts.length === 0) throw new Error("Nada na memória corresponde a esse trecho.");
+      return { tool, input: { facts }, label: `Esquecer ${facts.length === 1 ? "1 item" : `${facts.length} itens`} da memória`, details: facts.join("\n") };
+    }
+    default:
+      throw new Error("Ferramenta desconhecida.");
+  }
+}

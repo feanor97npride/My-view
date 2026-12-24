@@ -66,6 +66,7 @@ export async function POST(req: Request) {
     isRecurring?: boolean;
     notes?: string;
     repeatMonths?: number;
+    openEnded?: boolean;
   };
   try {
     body = (await req.json()) as typeof body;
@@ -118,6 +119,7 @@ export async function POST(req: Request) {
       isRecurring,
       notes,
       repeatMonths,
+      openEnded: body.openEnded === true,
     });
     return NextResponse.json({ ok: true, created }, { status: 201 });
   } catch (err) {

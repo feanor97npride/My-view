@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import AssistantConfirmCard from "@/components/assistant-confirm-card";
+import { decisionFrom, sendDecision, type PendingView } from "@/lib/assistant-confirm";
 import { speakPtBr, stopSpeaking } from "@/lib/voice";
 
 type Phase = "idle" | "listening" | "thinking" | "speaking";
@@ -94,10 +96,12 @@ export default function VoiceAssistantMode() {
   const [userPrompt, setUserPrompt] = useState("");
   const [reply, setReply] = useState("");
   const [actions, setActions] = useState<string[]>([]);
+  const [pending, setPending] = useState<PendingView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fallbackInput, setFallbackInput] = useState("");
   const [supported, setSupported] = useState(true);
 
+  const pendingRef = useRef<PendingView | null>(null);
   const openRef = useRef(false);
   const continuousRef = useRef(true);
   const recRef = useRef<SpeechRecLike | null>(null);
@@ -204,10 +208,71 @@ export default function VoiceAssistantMode() {
     }
   }, [stopAllAudioAndMic]);
 
+  const updatePending = useCallback((next: PendingView | null) => {
+    pendingRef.current = next;
+    setPending(next);
+  }, []);
+
+  const speakAnswer = useCallback(
+    (spoken: string) => {
+      setPhase("speaking");
+      speakPtBr(spoken, {
+        onStart: () => {
+          if (openRef.current) setPhase("speaking");
+        },
+        onEnd: () => {
+          if (!openRef.current) return;
+          setPhase("idle");
+          if (continuousRef.current && getRecognitionCtor()) {
+            restartTimerRef.current = setTimeout(() => {
+              if (openRef.current && continuousRef.current) startListening();
+            }, 450);
+          }
+        },
+      });
+    },
+    [startListening],
+  );
+
+  const decide = useCallback(
+    async (approve: boolean, spokenText?: string) => {
+      const current = pendingRef.current;
+      if (!current) return;
+      stopAllAudioAndMic();
+      updatePending(null); // a second tap has nothing left to send
+      setPhase("thinking");
+      setLiveText("");
+      setError(null);
+      setActions([]);
+      if (spokenText) setUserPrompt(spokenText);
+      const j = await sendDecision(current.id, approve);
+      if (j.actions?.length) router.refresh();
+      if (!openRef.current) return;
+      if (j.error || !j.reply) {
+        setPhase("idle");
+        setError(j.error ?? "Não foi possível confirmar.");
+        return;
+      }
+      historyRef.current = [
+        ...historyRef.current,
+        ...(spokenText ? [{ role: "user" as const, content: spokenText }] : []),
+        { role: "assistant" as const, content: j.reply },
+      ].slice(-10);
+      setReply(j.reply);
+      speakAnswer(j.reply);
+    },
+    [router, speakAnswer, stopAllAudioAndMic, updatePending],
+  );
+
   const askAssistant = useCallback(
     async (spokenText: string) => {
       const clean = spokenText.trim();
       if (!clean || !openRef.current) return;
+      const decision = pendingRef.current ? decisionFrom(clean) : null;
+      if (decision) {
+        await decide(decision === "yes", clean);
+        return;
+      }
 
       setPhase("thinking");
       setUserPrompt(clean);
@@ -222,7 +287,12 @@ export default function VoiceAssistantMode() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ messages: nextHistory }),
         });
-        const j = (await res.json().catch(() => ({}))) as { reply?: string; actions?: string[]; error?: string };
+        const j = (await res.json().catch(() => ({}))) as {
+          reply?: string;
+          actions?: string[];
+          pending?: PendingView | null;
+          error?: string;
+        };
         if (!openRef.current) return;
 
         if (!res.ok || !j.reply) {
@@ -235,36 +305,23 @@ export default function VoiceAssistantMode() {
         historyRef.current = [...nextHistory, { role: "assistant" as const, content: answer }].slice(-10);
         setReply(answer);
         setActions(j.actions ?? []);
+        updatePending(j.pending ?? null);
         if (j.actions && j.actions.length > 0) {
           router.refresh();
         }
 
-        setPhase("speaking");
-        speakPtBr(answer, {
-          onStart: () => {
-            if (openRef.current) setPhase("speaking");
-          },
-          onEnd: () => {
-            if (!openRef.current) return;
-            if (continuousRef.current && getRecognitionCtor()) {
-              setPhase("idle");
-              restartTimerRef.current = setTimeout(() => {
-                if (openRef.current && continuousRef.current) {
-                  startListening();
-                }
-              }, 450);
-            } else {
-              setPhase("idle");
-            }
-          },
-        });
+        speakAnswer(
+          j.pending
+            ? `${answer}\n${j.pending.actions.map((a) => a.label).join(". ")}. Diga sim para confirmar ou não para cancelar.`
+            : answer,
+        );
       } catch {
         if (!openRef.current) return;
         setPhase("idle");
         setError("Falha de conexão com o assistente.");
       }
     },
-    [router, startListening],
+    [router, decide, speakAnswer, updatePending],
   );
 
   useEffect(() => {
@@ -431,6 +488,10 @@ export default function VoiceAssistantMode() {
             </div>
             <p className="m-0 whitespace-pre-wrap text-sm leading-relaxed text-ink">{reply}</p>
           </div>
+        )}
+
+        {pending && (
+          <AssistantConfirmCard pending={pending} busy={phase === "thinking"} onDecide={(ok) => void decide(ok)} />
         )}
 
         {error && (

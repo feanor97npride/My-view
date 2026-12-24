@@ -34,6 +34,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return refreshGoogleToken(token);
     },
     session({ session, token }) {
+      // Server only: /api/auth/session removes it before answering the browser (see session-response.ts).
       session.accessToken = token.accessToken;
       session.error = token.error;
       return session;

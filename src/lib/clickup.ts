@@ -238,14 +238,14 @@ const clickupHeaders = async () => {
 
 export const inScopeList = (listId: string) => CLICKUP_LISTS.some((l) => l.id === listId);
 
-export type TaskSnapshot = { id: string; listId: string; status: string; dueMs: number | null };
+export type TaskSnapshot = { id: string; title: string; listId: string; status: string; dueMs: number | null };
 
 // Reads the fields an action needs to undo itself, and the list so the caller can check the task is in scope.
 export async function getClickupTask(taskId: string): Promise<TaskSnapshot> {
   const res = await fetch(`${API}/task/${encodeURIComponent(taskId)}`, { headers: await clickupHeaders(), cache: "no-store" });
   if (!res.ok) throw new Error(`ClickUp ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const t = (await res.json()) as { id: string; status: { status: string }; due_date: string | null; list: { id: string } };
-  return { id: t.id, listId: t.list.id, status: t.status.status, dueMs: t.due_date ? Number(t.due_date) : null };
+  const t = (await res.json()) as { id: string; name?: string; status: { status: string }; due_date: string | null; list: { id: string } };
+  return { id: t.id, title: t.name?.trim() || "(sem título)", listId: t.list.id, status: t.status.status, dueMs: t.due_date ? Number(t.due_date) : null };
 }
 
 export type ListStatus = { status: string; type: string };

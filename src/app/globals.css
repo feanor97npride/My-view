@@ -160,6 +160,7 @@
   --color-ink: var(--ink);
   --color-mute: var(--mute);
   --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
   --color-primary-soft: var(--primary-soft);
   --color-primary-ink: var(--primary-ink);
   --font-sans: var(--font-inter);

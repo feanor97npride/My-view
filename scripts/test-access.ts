@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   ALL_MODULE_PATHS,
   MASTER_ADMIN_EMAIL,
+  masterAdminEmail,
   canAccessPath,
   defaultAccessConfig,
   resolveUserAccess,
@@ -80,5 +81,10 @@ assert.equal(canUseTool(guest, "create_gmail_draft"), false);
 assert.equal(canUseTool(guest, "save_memory"), true);
 assert.equal(canUseTool(blocked, "save_memory"), false);
 assert.equal(canUseTool(master, "ferramenta_nova"), false);
+
+// The master admin can be changed by the environment; an invalid value never locks everyone out
+assert.equal(masterAdminEmail(" Dono@Empresa.com "), "dono@empresa.com");
+assert.equal(masterAdminEmail(""), masterAdminEmail());
+assert.equal(masterAdminEmail("sem-arroba"), masterAdminEmail());
 
 console.log("access: ok");

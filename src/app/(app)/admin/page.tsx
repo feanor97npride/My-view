@@ -28,7 +28,7 @@ export default async function AdminPage() {
       </header>
 
       {config ? (
-        <AdminView initialConfig={config} knownEmails={knownEmails} />
+        <AdminView initialConfig={config} knownEmails={knownEmails} masterAdmin={MASTER_ADMIN_EMAIL} />
       ) : (
         <RetryNotice message="Não foi possível ler as regras de acesso agora. A edição fica bloqueada para não sobrescrever as permissões salvas." />
       )}

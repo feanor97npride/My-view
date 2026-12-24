@@ -1,4 +1,9 @@
-export const MASTER_ADMIN_EMAIL = "marcos97.lotr@gmail.com";
+// Server value: client components must receive it by prop, the variable does not exist in the browser.
+export function masterAdminEmail(raw?: string): string {
+  const email = (raw ?? "").trim().toLowerCase();
+  return email.includes("@") ? email : "marcos97.lotr@gmail.com";
+}
+export const MASTER_ADMIN_EMAIL = masterAdminEmail(process.env.MASTER_ADMIN_EMAIL);
 
 export const APP_MODULES = [
   { href: "/", label: "Hoje", description: "Painel principal do dia, agenda e tarefas urgentes" },

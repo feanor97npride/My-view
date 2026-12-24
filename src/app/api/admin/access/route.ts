@@ -78,7 +78,7 @@ export async function POST(req: Request) {
     }
     if (email === MASTER_ADMIN_EMAIL) {
       return NextResponse.json(
-        { error: "O usuário Admin Master (marcos97.lotr@gmail.com) possui acesso total permanente e não pode ser restringido." },
+        { error: `O usuário Admin Master (${MASTER_ADMIN_EMAIL}) possui acesso total permanente e não pode ser restringido.` },
         { status: 400 },
       );
     }

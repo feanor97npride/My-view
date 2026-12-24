@@ -1,6 +1,7 @@
 // Which e-mail a ClickUp task came from. Kept in Neon (table `email_links`), isolated by user_email.
 import { neon } from "@neondatabase/serverless";
 import { readableOwners } from "./allowed-email";
+import { ensureLinksSchema } from "./schema";
 import { getCurrentUserEmail } from "./user";
 
 export type TaskOrigin = { taskId: string; emailId: string; threadId: string; subject: string };
@@ -8,18 +9,7 @@ export type TaskOrigin = { taskId: string; emailId: string; threadId: string; su
 let ready: Promise<unknown> | null = null;
 const ensure = () => {
   const sql = neon(process.env.DATABASE_URL ?? "");
-  ready ??= (async () => {
-    await sql`
-      CREATE TABLE IF NOT EXISTS email_links (
-        task_id text PRIMARY KEY,
-        email_id text NOT NULL,
-        thread_id text NOT NULL,
-        subject text NOT NULL,
-        user_email text NOT NULL DEFAULT '',
-        created_at timestamptz NOT NULL DEFAULT now()
-      )`;
-    await sql`ALTER TABLE email_links ADD COLUMN IF NOT EXISTS user_email text NOT NULL DEFAULT ''`;
-  })().catch((e) => {
+  ready ??= ensureLinksSchema(sql).catch((e) => {
     ready = null; // try again on the next call
     throw e;
   });
