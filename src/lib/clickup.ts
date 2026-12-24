@@ -96,6 +96,7 @@ export function countByDay(dates: Date[], days: number, tz: string, now = new Da
   return out;
 }
 
+import { fetchWithTimeout } from "./http";
 import { getUserClickupToken } from "./prefs";
 import { addDaysKey, dayKey } from "./task-dates";
 import { getCurrentUserEmail } from "./user";
@@ -106,7 +107,7 @@ async function fetchLists(query: string, token: string): Promise<RawTask[]> {
     LISTS.map(async (id) => {
       const listTasks: RawTask[] = [];
       for (let page = 0; page < 5; page++) {
-        const res = await fetch(`${API}/list/${id}/task?subtasks=true&page=${page}&${query}`, {
+        const res = await fetchWithTimeout("O ClickUp", `${API}/list/${id}/task?subtasks=true&page=${page}&${query}`, {
           headers: { Authorization: token },
           cache: "no-store",
         });
@@ -206,7 +207,7 @@ export async function createClickupTask(
   input: { name: string; description: string; dueMs?: number | null },
 ): Promise<{ id: string; url: string }> {
   const { token } = await requireClickup();
-  const res = await fetch(`${API}/list/${encodeURIComponent(normalizeClickupList(listId))}/task`, {
+  const res = await fetchWithTimeout("O ClickUp", `${API}/list/${encodeURIComponent(normalizeClickupList(listId))}/task`, {
     method: "POST",
     headers: { Authorization: token, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -223,7 +224,7 @@ export async function createClickupTask(
 
 export async function deleteClickupTask(taskId: string): Promise<void> {
   const { token } = await requireClickup();
-  const res = await fetch(`${API}/task/${encodeURIComponent(taskId)}`, {
+  const res = await fetchWithTimeout("O ClickUp", `${API}/task/${encodeURIComponent(taskId)}`, {
     method: "DELETE",
     headers: { Authorization: token },
     cache: "no-store",
@@ -242,7 +243,7 @@ export type TaskSnapshot = { id: string; title: string; listId: string; status: 
 
 // Reads the fields an action needs to undo itself, and the list so the caller can check the task is in scope.
 export async function getClickupTask(taskId: string): Promise<TaskSnapshot> {
-  const res = await fetch(`${API}/task/${encodeURIComponent(taskId)}`, { headers: await clickupHeaders(), cache: "no-store" });
+  const res = await fetchWithTimeout("O ClickUp", `${API}/task/${encodeURIComponent(taskId)}`, { headers: await clickupHeaders(), cache: "no-store" });
   if (!res.ok) throw new Error(`ClickUp ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const t = (await res.json()) as { id: string; name?: string; status: { status: string }; due_date: string | null; list: { id: string } };
   return { id: t.id, title: t.name?.trim() || "(sem título)", listId: t.list.id, status: t.status.status, dueMs: t.due_date ? Number(t.due_date) : null };
@@ -252,7 +253,7 @@ export type ListStatus = { status: string; type: string };
 
 export async function listStatuses(listId: string, explicitToken?: string): Promise<ListStatus[]> {
   const headers = explicitToken ? { Authorization: explicitToken, "Content-Type": "application/json" } : await clickupHeaders();
-  const res = await fetch(`${API}/list/${encodeURIComponent(listId)}`, { headers, cache: "no-store" });
+  const res = await fetchWithTimeout("O ClickUp", `${API}/list/${encodeURIComponent(listId)}`, { headers, cache: "no-store" });
   if (!res.ok) throw new Error(`ClickUp ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const j = (await res.json()) as { statuses?: ListStatus[] };
   return j.statuses ?? [];
@@ -266,7 +267,7 @@ export async function updateClickupTask(taskId: string, patch: { status?: string
   const body: Record<string, unknown> = {};
   if (patch.status !== undefined) body.status = patch.status;
   if (patch.dueMs !== undefined) body.due_date = patch.dueMs;
-  const res = await fetch(`${API}/task/${encodeURIComponent(taskId)}`, {
+  const res = await fetchWithTimeout("O ClickUp", `${API}/task/${encodeURIComponent(taskId)}`, {
     method: "PUT",
     headers: await clickupHeaders(),
     body: JSON.stringify(body),

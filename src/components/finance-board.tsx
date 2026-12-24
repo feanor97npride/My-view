@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import FinanceAnalytics from "@/components/finance-analytics";
+import FinanceDeleteDialog from "@/components/finance-delete-dialog";
 import FinanceHero from "@/components/finance-hero";
 import FinanceIncomeSplit from "@/components/finance-income-split";
 import FinanceKpiCards from "@/components/finance-kpi-cards";
@@ -52,6 +53,7 @@ export default function FinanceBoard({
     defaults: { type: FinanceType; scope: FinanceScope; date: string };
   } | null>(null);
 
+  const [deleting, setDeleting] = useState<FinanceTransaction | null>(null); // series entry waiting for a choice
   const [busyId, setBusyId] = useState<string | null>(null);
 
   function notify(msg: string) {
@@ -136,23 +138,15 @@ export default function FinanceBoard({
     }
   }
 
-  async function handleDelete(tx: FinanceTransaction) {
-    let deleteFuture = false;
-    if (tx.recurrenceGroupId) {
-      const confirmed = window.confirm(
-        `Excluir "${tx.title}" (${formatCurrencyBRL(tx.amountCents)})?\n\nClique em OK para excluir este lançamento.`,
-      );
-      if (!confirmed) return;
-      deleteFuture = window.confirm(
-        "Este lançamento faz parte de uma série.\n\nDeseja excluir também os meses futuros e encerrar a série?\n(OK = este e futuros · Cancelar = apenas este mês)",
-      );
-    } else {
-      if (!window.confirm(`Excluir "${tx.title}" (${formatCurrencyBRL(tx.amountCents)})?`)) return;
-    }
+  function requestDelete(tx: FinanceTransaction) {
+    if (tx.recurrenceGroupId) setDeleting(tx);
+    else if (window.confirm(`Excluir "${tx.title}" (${formatCurrencyBRL(tx.amountCents)})?`)) void deleteTransaction(tx, false);
+  }
 
+  async function deleteTransaction(tx: FinanceTransaction, includeFuture: boolean) {
     setBusyId(tx.id);
     try {
-      const qs = deleteFuture ? "?series=future" : "";
+      const qs = includeFuture ? "?series=future" : "";
       const res = await fetch(`/api/finance/transactions/${encodeURIComponent(tx.id)}${qs}`, {
         method: "DELETE",
       });
@@ -272,9 +266,20 @@ export default function FinanceBoard({
         onClearCategory={() => setCategoryFilter(null)}
         onToggleStatus={toggleStatus}
         onEdit={openEditModal}
-        onDelete={handleDelete}
+        onDelete={requestDelete}
         onCreate={() => openCreateModal("expense")}
       />
+
+      {deleting && (
+        <FinanceDeleteDialog
+          tx={deleting}
+          onCancel={() => setDeleting(null)}
+          onConfirm={(includeFuture) => {
+            setDeleting(null);
+            void deleteTransaction(deleting, includeFuture);
+          }}
+        />
+      )}
 
       {modal && (
         <FinanceTransactionModal

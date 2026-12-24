@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { label, plural, type Waiting } from "@/components/triage-ui";
+import { plural, type CategoryView, type Waiting } from "@/components/triage-ui";
 import { decodeEntities } from "@/lib/email-view";
 import { filaOf, senderInfo, type TriItem } from "@/lib/triage";
 
@@ -19,6 +19,7 @@ type Input = {
   setFocusId: (id: string | null) => void;
   informativos: TriItem[];
   unreadInformativos: TriItem[];
+  view: CategoryView;
 };
 
 // Everything the user can do to an e-mail. Each action changes the screen first, then calls the server,
@@ -33,6 +34,7 @@ export function useTriageActions({
   setFocusId,
   informativos,
   unreadInformativos,
+  view,
 }: Input) {
   const [leaving, setLeaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -424,7 +426,7 @@ export function useTriageActions({
         return;
       }
       const hadRule = r.data.prevRule ?? null;
-      showToast(`Categoria: ${label(category)} (regra salva)`, () => {
+      showToast(`Categoria: ${view.labelOf(category)} (regra salva)`, () => {
         setItems((prev) => prev.map((x) => (prevCats.has(x.id) ? { ...x, category: prevCats.get(x.id)! } : x)));
         setFocusId(item.id);
         void postAction({

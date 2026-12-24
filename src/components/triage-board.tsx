@@ -100,6 +100,7 @@ export default function TriageBoard({
     setFocusId,
     informativos,
     unreadInformativos,
+    view,
   });
   const { actionError, setActionError, toast, setToast, showToast, sched, setSched, archiveFocus, taskFocus, openSchedule } = actions;
 
@@ -237,6 +238,7 @@ export default function TriageBoard({
             <TriageFocusEmpty
               q={q}
               filtro={filtro}
+              filtroLabel={filtro ? view.labelOf(filtro) : ""}
               readCount={items.filter((i) => !i.unread).length}
               canLoadMore={!!nextPageToken}
               loadingMore={loadingMore}

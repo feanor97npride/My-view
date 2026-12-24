@@ -124,7 +124,10 @@ export type Resumo = {
 
 export function resumir(items: TriItem[]): Resumo {
   const porCategoria: Record<string, number> = {};
-  for (const i of items) porCategoria[filaOf(i.category)] = (porCategoria[filaOf(i.category)] ?? 0) + 1; // counted by queue
+  for (const i of items) {
+    if (i.inInbox === false) continue; // the number matches what opens when the queue is clicked
+    porCategoria[filaOf(i.category)] = (porCategoria[filaOf(i.category)] ?? 0) + 1;
+  }
   const imp = items.filter((i) => IMPORTANTES.includes(filaOf(i.category)));
   const pendentes = imp.filter(isPending).length;
   return { total: items.length, porCategoria, importantes: pendentes, importantesTotal: imp.length, importantesTriados: imp.length - pendentes };

@@ -101,7 +101,7 @@ export default async function Home() {
   const overdue = Array.isArray(tasks) ? tasks.filter((t) => t.bucket === "overdue").length : 0;
   const dueToday = Array.isArray(tasks) ? tasks.filter((t) => t.bucket === "today").length : 0;
   const account = session?.user?.email ?? "";
-  const actions = mail && !(mail instanceof Error) ? mail.emails.filter((e) => filaOf(e.category) === "acao" && e.unread) : [];
+  const actions = mail && !(mail instanceof Error) ? mail.emails.filter((e) => filaOf(e.category) === "acao" && e.unread && e.inInbox !== false) : [];
   const newsletterSource =
     Array.isArray(directNewsletters)
       ? directNewsletters

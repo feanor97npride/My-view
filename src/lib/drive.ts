@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "./http";
+
 export type DriveFile = {
   id: string;
   name: string;
@@ -68,7 +70,7 @@ export async function listDriveFiles(
     includeItemsFromAllDrives: "true",
   });
 
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, {
+  const res = await fetchWithTimeout("O Drive", `https://www.googleapis.com/drive/v3/files?${params}`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   });
@@ -123,10 +125,10 @@ export async function readDriveFileText(token: string, fileId: string, mimeType?
         ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/export?mimeType=text/csv`
         : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout("O Drive", url, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
-  });
+  }, 30_000); // a whole file
 
   if (res.status === 403) throw new Error("DRIVE_SCOPE_MISSING");
   if (!res.ok) throw new Error(`Não foi possível ler o arquivo (Drive ${res.status}).`);
@@ -154,7 +156,8 @@ export async function createDriveDoc(
     `${input.content}\r\n` +
     `--${boundary}--`;
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
+    "O Drive",
     "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink",
     {
       method: "POST",
