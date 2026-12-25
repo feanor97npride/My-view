@@ -6,7 +6,7 @@ import { denyApi } from "@/lib/api-guard";
 import { executeAction } from "@/lib/assistant-actions";
 import { claimPending } from "@/lib/assistant-pending";
 import { logError } from "@/lib/logger";
-import { getAssistantHistory, getAssistantMemory, setAssistantHistory } from "@/lib/prefs";
+import { appendAssistantHistory, getAssistantMemory } from "@/lib/prefs";
 
 // The user's decision about what the assistant proposed.
 export async function POST(req: Request) {
@@ -51,9 +51,6 @@ export async function POST(req: Request) {
 
   const lines = (title: string, items: string[]) => (items.length ? [`${title}:\n${items.map((i) => `- ${i}`).join("\n")}`] : []);
   const reply = body.approve ? [...lines("Feito", actions), ...lines("Não deu certo", failed)].join("\n\n") : "Certo, não fiz nada.";
-  const history = await getAssistantHistory().catch(() => null);
-  if (history) {
-    await setAssistantHistory([...history, { role: "assistant", content: reply }]).catch(() => {});
-  }
+  await appendAssistantHistory([{ role: "assistant", content: reply }]).catch(() => {});
   return NextResponse.json({ reply, actions, failed, memory: await getAssistantMemory().catch(() => undefined) });
 }

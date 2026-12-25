@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { denyApi } from "@/lib/api-guard";
 import { getEmailPlainText, summarizeNewsletterWithAI } from "@/lib/gmail";
-import { getNewsletterRules, setNewsletterRules } from "@/lib/prefs";
+import { addNewsletterRule, setNewsletterRules } from "@/lib/prefs";
+import { aiQuotaError } from "@/lib/rate-limit";
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 
@@ -41,6 +42,8 @@ export async function POST(req: Request) {
       if (typeof body.messageId !== "string" || !SAFE_ID.test(body.messageId)) {
         return NextResponse.json({ error: "messageId inválido." }, { status: 400 });
       }
+      const overQuota = await aiQuotaError(session.user?.email ?? "");
+      if (overQuota) return NextResponse.json({ error: overQuota }, { status: 429 });
       const text = await getEmailPlainText(token, body.messageId);
       const summary = await summarizeNewsletterWithAI(String(body.subject ?? "Newsletter").slice(0, 200), text);
       return NextResponse.json({ ok: true, summary, text });
@@ -52,8 +55,7 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "addRule" && typeof body.rule === "string" && body.rule.trim()) {
-      const current = await getNewsletterRules().catch(() => []);
-      const saved = await setNewsletterRules([...current, body.rule.trim()]);
+      const saved = await addNewsletterRule(body.rule);
       return NextResponse.json({ ok: true, rules: saved });
     }
 

@@ -8,7 +8,8 @@ import { MAX_RULES, isCategory, normalizeRule } from "@/lib/email-rules";
 import { archiveEmail, createFollowupDraft, createReplyDraftWithAI, createTemplateDraft, deleteDraft, deleteSenderFilter, markEmailsRead, markEmailsUnread, muteSenderFilter, summarizeInformativosWithAI, unarchiveEmail, updateEmailCategory } from "@/lib/gmail";
 import { deleteTaskOrigin, saveTaskOrigin } from "@/lib/links";
 import { logWarn } from "@/lib/logger";
-import { getCustomCategories, getDefaultClickupList, getEmailRules, getSnoozedEmails, setEmailRules, setSnoozedEmails } from "@/lib/prefs";
+import { changeEmailRules, getCustomCategories, getDefaultClickupList, setSnoozed } from "@/lib/prefs";
+import { aiQuotaError } from "@/lib/rate-limit";
 import { DEFAULT_TZ, isDayKey, isPostpone, postponeKey } from "@/lib/task-dates";
 
 type Payload =
@@ -113,6 +114,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, draftId: created.id });
     }
     if (body.action === "aiDraft" && typeof body.threadId === "string" && body.threadId) {
+      const overQuota = await aiQuotaError(session.user?.email ?? "");
+      if (overQuota) return NextResponse.json({ error: overQuota }, { status: 429 });
       const created = await createReplyDraftWithAI(token, {
         threadId: body.threadId,
         to: body.to ?? "",
@@ -138,18 +141,16 @@ export async function POST(req: Request) {
     if (body.action === "snooze" && typeof body.emailId === "string" && body.emailId) {
       const tz = await primaryTz(token).catch(() => DEFAULT_TZ);
       const until = isDayKey(body.date) ? body.date : isPostpone(body.kind) ? postponeKey(body.kind, new Date(), tz) : postponeKey("tomorrow", new Date(), tz);
-      const current = await getSnoozedEmails().catch(() => ({}));
-      await setSnoozedEmails({ ...current, [body.emailId]: until });
+      await setSnoozed(body.emailId, until);
       return NextResponse.json({ ok: true, until });
     }
     if (body.action === "unsnooze" && typeof body.emailId === "string" && body.emailId) {
-      const current = await getSnoozedEmails().catch(() => ({}));
-      const next = { ...current };
-      delete next[body.emailId];
-      await setSnoozedEmails(next);
+      await setSnoozed(body.emailId, null);
       return NextResponse.json({ ok: true });
     }
     if (body.action === "summarize" && Array.isArray(body.items)) {
+      const overQuota = await aiQuotaError(session.user?.email ?? "");
+      if (overQuota) return NextResponse.json({ error: overQuota }, { status: 429 });
       const summary = await summarizeInformativosWithAI(
         body.items.slice(0, 30).map((i) => ({
           sender: String(i.sender ?? "").slice(0, 200),
@@ -160,33 +161,36 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, summary });
     }
     if (body.action === "recategorize") {
-      const custom = await getCustomCategories().catch(() => []);
+      const custom = await getCustomCategories();
       const customIds = custom.map((c) => c.id);
       const rule = normalizeRule(
         { match: String(body.senderEmail ?? ""), category: String(body.category ?? "") },
         customIds,
       );
       if (!rule) return NextResponse.json({ error: "Remetente ou categoria inválidos para criar regra." }, { status: 400 });
-      const existing = await getEmailRules().catch(() => []);
-      const prevRule = existing.find((r) => r.match === rule.match)?.category ?? null;
-      const others = existing.filter((r) => r.match !== rule.match);
-      if (others.length >= MAX_RULES) {
+      let prevRule: string | null = null;
+      const saved = await changeEmailRules(customIds, (existing) => {
+        prevRule = existing.find((r) => r.match === rule.match)?.category ?? null;
+        const others = existing.filter((r) => r.match !== rule.match);
+        return others.length >= MAX_RULES ? null : [...others, rule];
+      });
+      if (!saved) {
         return NextResponse.json({ error: `Limite de ${MAX_RULES} regras atingido em Configurações.` }, { status: 400 });
       }
-      await setEmailRules([...others, rule]);
       if (body.emailId) await updateEmailCategory(body.emailId, rule.category, "rule:user");
       return NextResponse.json({ ok: true, prevRule });
     }
     if (body.action === "unrecategorize") {
-      const custom = await getCustomCategories().catch(() => []);
+      const custom = await getCustomCategories();
       const customIds = custom.map((c) => c.id);
       const isAllowedCat = (x: unknown): x is string =>
         typeof x === "string" && (isCategory(x) || customIds.includes(x));
       const match = String(body.senderEmail ?? "").trim().toLowerCase();
-      const existing = await getEmailRules().catch(() => []);
-      const others = existing.filter((r) => r.match !== match);
-      const restored = body.hadRule && isAllowedCat(body.hadRule) ? [...others, { match, category: body.hadRule }] : others;
-      await setEmailRules(restored);
+      const { hadRule } = body;
+      await changeEmailRules(customIds, (existing) => {
+        const others = existing.filter((r) => r.match !== match);
+        return isAllowedCat(hadRule) ? [...others, { match, category: hadRule }] : others;
+      });
       if (body.emailId && isAllowedCat(body.previousCategory)) {
         await updateEmailCategory(body.emailId, body.previousCategory, "ai");
       }

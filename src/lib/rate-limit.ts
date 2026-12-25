@@ -23,24 +23,34 @@ export async function takeQuota(email: string, name: string, limit: number, wind
   return rows.length > 0;
 }
 
-export function assistantDailyLimit(raw = process.env.ASSISTANT_DAILY_LIMIT): number {
+export function dailyLimit(raw: string | undefined, fallback: number): number {
   const n = Number(raw?.trim() || NaN);
-  return Number.isInteger(n) && n > 0 ? n : 150;
+  return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
 // null = may go on; otherwise the message for the user.
-export async function assistantQuotaError(email: string): Promise<string | null> {
+async function quotaError(email: string, name: string, what: string, perMinute: number, perDay: number): Promise<string | null> {
   try {
-    if (!(await takeQuota(email, "assistant_minute", 10, 60_000))) {
-      return "Muitas mensagens em pouco tempo. Aguarde um minuto e tente de novo.";
+    if (!(await takeQuota(email, `${name}_minute`, perMinute, 60_000))) {
+      return `Muitas ${what} em pouco tempo. Aguarde um minuto e tente de novo.`;
     }
-    const daily = assistantDailyLimit();
-    if (!(await takeQuota(email, "assistant_day", daily, 24 * 60 * 60_000))) {
-      return `Limite de ${daily} mensagens em 24 horas atingido. Tente novamente mais tarde.`;
+    if (!(await takeQuota(email, `${name}_day`, perDay, 24 * 60 * 60_000))) {
+      return `Limite de ${perDay} ${what} em 24 horas atingido. Tente novamente mais tarde.`;
     }
   } catch (err) {
-    // A database hiccup should not take the assistant down.
-    logError("assistant", "Falha ao verificar o limite de uso", err);
+    // A database hiccup should not take the feature down.
+    logError(name, "Falha ao verificar o limite de uso", err);
   }
   return null;
 }
+
+export const assistantQuotaError = (email: string) =>
+  quotaError(email, "assistant", "mensagens", 10, dailyLimit(process.env.ASSISTANT_DAILY_LIMIT, 150));
+
+// Drafts, summaries and the daily briefing share one count.
+export const aiQuotaError = (email: string) =>
+  quotaError(email, "ai", "solicitações à IA", 20, dailyLimit(process.env.AI_DAILY_LIMIT, 200));
+
+// One newsletter is read aloud in many short pieces, so these are much higher.
+export const speechQuotaError = (email: string) =>
+  quotaError(email, "speech", "leituras em voz alta", 90, dailyLimit(process.env.SPEECH_DAILY_LIMIT, 1500));

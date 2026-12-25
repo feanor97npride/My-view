@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { denyApi } from "@/lib/api-guard";
 import { getUserGoogleTtsKey } from "@/lib/prefs";
+import { speechQuotaError } from "@/lib/rate-limit";
 
 // Sanitize text for Edge TTS SSML so emojis, XML chars (<, >, &) or control chars never break synthesis mid-newsletter.
 function sanitizeForTts(raw: string): string {
@@ -70,6 +71,9 @@ export async function POST(req: Request) {
   if (!text) {
     return NextResponse.json({ error: "Texto vazio." }, { status: 400 });
   }
+
+  const overQuota = await speechQuotaError(session.user.email);
+  if (overQuota) return NextResponse.json({ error: overQuota }, { status: 429 });
 
   const googleKey = await getUserGoogleTtsKey().catch(() => null);
   if (googleKey) {
