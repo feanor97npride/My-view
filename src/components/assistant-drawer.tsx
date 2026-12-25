@@ -62,6 +62,8 @@ export default function AssistantDrawer() {
   const [voiceAuto, setVoiceAuto] = useState(true);
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Saved conversation being loaded: sending waits for it, or it would overwrite what was just typed.
+  const savedHistory = useRef<Promise<Msg[]>>(Promise.resolve([]));
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -95,15 +97,16 @@ export default function AssistantDrawer() {
       return;
     }
     setTimeout(() => inputRef.current?.focus(), 20);
-    fetch("/api/assistant")
+    savedHistory.current = fetch("/api/assistant")
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { memory?: string[]; history?: Msg[]; pending?: PendingView | null } | null) => {
         if (d?.memory) setMemory(d.memory);
-        if (d?.history && messages.length === 0) setMessages(d.history);
+        const history = d?.history ?? [];
+        setMessages((current) => (current.length ? current : history));
         if (d) setPending(d.pending ?? null);
+        return history;
       })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      .catch(() => []);
   }, [open]);
 
   useEffect(() => {
@@ -143,6 +146,7 @@ export default function AssistantDrawer() {
   const clearHistory = async () => {
     stopSpeaking();
     setSpeakingIdx(null);
+    savedHistory.current = Promise.resolve([]);
     setMessages([]);
     setPending(null);
     await fetch("/api/assistant?clear=history", { method: "DELETE" }).catch(() => {});
@@ -185,10 +189,11 @@ export default function AssistantDrawer() {
       return;
     }
     setError(null);
-    const nextHistory: Msg[] = [...messages, { role: "user", content }];
-    setMessages(nextHistory);
     if (!textOverride) setInput("");
     setSending(true);
+    const before = messages.length ? messages : await savedHistory.current;
+    const nextHistory: Msg[] = [...before, { role: "user", content }];
+    setMessages(nextHistory);
     try {
       const res = await fetch("/api/assistant", {
         method: "POST",

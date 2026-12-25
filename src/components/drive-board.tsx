@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_TZ } from "@/lib/task-dates";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ActionToast, BentoCard, type ToastAction } from "@/components/ui";
@@ -263,7 +264,7 @@ export default function DriveBoard({
           {files.map((f) => {
             const badge = driveTypeLabel(f.mimeType);
             const dateStr = f.modifiedTime
-              ? new Date(f.modifiedTime).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" })
+              ? new Date(f.modifiedTime).toLocaleDateString("pt-BR", { timeZone: DEFAULT_TZ, day: "2-digit", month: "2-digit", year: "2-digit" })
               : "";
             return (
               <article key={f.id} className="card flex flex-col justify-between gap-3 transition-colors hover:border-line-strong">

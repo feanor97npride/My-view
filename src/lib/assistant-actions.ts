@@ -3,9 +3,12 @@ import { revalidateTag } from "next/cache";
 import type { PreparedAction } from "./assistant-tools";
 import { createCalendarEvent } from "./calendar";
 import { closingStatus, createClickupTask, getClickupTask, inScopeList, listStatuses, updateClickupTask } from "./clickup";
+import { createFinanceTransactions } from "./finance";
+import { formatCurrencyBRL, type PaymentMethod } from "./finance-model";
 import { createTemplateDraft, markEmailsRead } from "./gmail";
 import { appendQuickNote, changeAssistantMemory, getDefaultClickupList } from "./prefs";
 import { dueForKey } from "./task-dates";
+import { getCurrentUserEmail } from "./user";
 
 export async function loadScopedTask(taskId: string) {
   const snap = await getClickupTask(taskId);
@@ -57,6 +60,21 @@ export async function executeAction(action: PreparedAction, token: string): Prom
     case "mark_emails_read":
       await markEmailsRead(token, list("emailIds"));
       return `${list("emailIds").length} e-mail(s) marcado(s) como lido(s)`;
+    case "add_finance_transaction": {
+      const email = await getCurrentUserEmail();
+      if (!email) throw new Error("Sessão expirada.");
+      await createFinanceTransactions(email, {
+        type: str("type") === "income" ? "income" : "expense",
+        scope: str("scope") === "pj" ? "pj" : "pf",
+        title: str("title"),
+        amountCents: Number(str("amountCents")),
+        category: str("category"),
+        date: str("date"),
+        status: str("status") === "pending" ? "pending" : "paid",
+        paymentMethod: str("paymentMethod") as PaymentMethod,
+      });
+      return `Lançado no Financeiro: ${str("title")}, ${formatCurrencyBRL(Number(str("amountCents")))}`;
+    }
     case "append_quick_note":
       await appendQuickNote(str("note"));
       return "Nota adicionada";

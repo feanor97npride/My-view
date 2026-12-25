@@ -1,5 +1,16 @@
 // Assistant tools: definitions, which ones need the user's confirmation, and how each request becomes
 // a proposal the user can read. No network here on purpose: covered by scripts/test-assistant.ts.
+import {
+  ALL_FINANCE_CATEGORIES,
+  PAYMENT_METHODS,
+  formatCurrencyBRL,
+  getCategoryMeta,
+  getPaymentMethodLabel,
+  parseCurrencyToCents,
+  type FinanceStatus,
+  type FinanceType,
+  type PaymentMethod,
+} from "./finance-model";
 import { dayKey, isDayKey, isPostpone, postponeKey } from "./task-dates";
 
 export const TOOLS = [
@@ -128,6 +139,38 @@ export const TOOLS = [
     },
   },
   {
+    name: "query_finances",
+    description:
+      "Consulta o Financeiro desta conta: totais de despesas e receitas e os lançamentos de um período. Use sempre que perguntarem quanto gastaram, receberam ou o que falta pagar.",
+    input_schema: {
+      type: "object",
+      properties: {
+        month: { type: "string", description: "Mês final YYYY-MM (padrão: mês atual)" },
+        months: { type: "integer", description: "Quantos meses contar até o mês final, de 1 a 24 (padrão: 1)" },
+        type: { type: "string", enum: ["expense", "income"], description: "Só despesas ou só receitas" },
+        text: { type: "string", description: "Palavra na descrição ou categoria, ex.: mercado, aluguel. Omita para o total geral" },
+      },
+    },
+  },
+  {
+    name: "add_finance_transaction",
+    description: "Registra uma despesa ou receita no Financeiro desta conta (um único lançamento, sem repetição).",
+    input_schema: {
+      type: "object",
+      properties: {
+        type: { type: "string", enum: ["expense", "income"] },
+        title: { type: "string", description: "Descrição curta, ex.: Mercado" },
+        amount: { type: "number", description: "Valor em reais, ex.: 89.9" },
+        category: { type: "string", enum: ALL_FINANCE_CATEGORIES.map((c) => c.id) },
+        date: { type: "string", description: "YYYY-MM-DD (padrão: hoje)" },
+        status: { type: "string", enum: ["paid", "pending"], description: "Padrão: paid; pending se a data for futura" },
+        paymentMethod: { type: "string", enum: PAYMENT_METHODS.map((p) => p.id), description: "Padrão: pix" },
+        scope: { type: "string", enum: ["pf", "pj"], description: "Pessoa física ou jurídica (padrão: pf)" },
+      },
+      required: ["type", "title", "amount"],
+    },
+  },
+  {
     name: "search_google_drive",
     description: "Busca arquivos e documentos no Google Drive do usuário por nome ou conteúdo.",
     input_schema: {
@@ -153,7 +196,9 @@ export const TOOLS = [
   },
 ];
 
-const READ_ONLY = new Set(["search_personal_history", "search_google_drive", "read_google_drive_file"]);
+// Tools whose results carry text written by other people.
+const THIRD_PARTY = new Set(["search_personal_history", "search_google_drive", "read_google_drive_file"]);
+const READ_ONLY = new Set([...THIRD_PARTY, "query_finances"]);
 // The user's own notes and memory: visible in the reply and easy to undo, so they run right away...
 const LOW_RISK = new Set(["save_memory", "append_quick_note"]);
 
@@ -166,7 +211,7 @@ export function needsConfirmation(tool: string, readThirdPartyContent: boolean):
   return !LOW_RISK.has(tool) || readThirdPartyContent;
 }
 
-export const readsThirdPartyContent = (tool: string) => READ_ONLY.has(tool);
+export const readsThirdPartyContent = (tool: string) => THIRD_PARTY.has(tool);
 
 export type PreparedAction = {
   tool: string;
@@ -265,6 +310,27 @@ export async function prepareAction(tool: string, raw: Record<string, unknown>, 
         input: { emailIds: found.map((e) => e.id) },
         label: `Marcar ${found.length === 1 ? "1 e-mail como lido" : `${found.length} e-mails como lidos`}`,
         details: found.map((e) => `${e.sender}: ${e.subject}`).join("\n"),
+      };
+    }
+    case "add_finance_transaction": {
+      const type: FinanceType = str("type") === "income" ? "income" : "expense";
+      const title = need("title", "a descrição do lançamento").slice(0, 120);
+      const cents = parseCurrencyToCents(typeof raw.amount === "number" ? raw.amount : str("amount"));
+      if (!cents) throw new Error("Valor inválido: informe um número maior que zero.");
+      const today = dayKey(ctx.now, ctx.tz);
+      const date = str("date") || today;
+      if (!isDayKey(date)) throw new Error("Data inválida. Use YYYY-MM-DD.");
+      const found = ALL_FINANCE_CATEGORIES.find((c) => c.id === str("category") && c.type === type);
+      const category = found?.id ?? (type === "income" ? "outros_receita" : "outros_despesa");
+      const status: FinanceStatus = str("status") === "pending" || (!str("status") && date > today) ? "pending" : "paid";
+      const paymentMethod: PaymentMethod = PAYMENT_METHODS.find((p) => p.id === str("paymentMethod"))?.id ?? "pix";
+      const scope = str("scope") === "pj" ? "pj" : "pf";
+      const state = status === "pending" ? "pendente" : type === "income" ? "recebida" : "paga";
+      return {
+        tool,
+        input: { type, title, amountCents: String(cents), category, date, status, paymentMethod, scope },
+        label: `Lançar ${type === "income" ? "receita" : "despesa"} "${title}" de ${formatCurrencyBRL(cents)} em ${formatDay(date)}`,
+        details: `Categoria: ${getCategoryMeta(category, type).label} · ${scope.toUpperCase()} · ${getPaymentMethodLabel(paymentMethod)} · ${state}`,
       };
     }
     case "append_quick_note": {

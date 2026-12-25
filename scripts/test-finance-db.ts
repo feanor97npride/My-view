@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { neon } from "@neondatabase/serverless";
 import {
-  createFinanceTransactions, deleteFinanceTransaction, extendOpenSeries, loadFinanceWindow, updateFinanceTransaction,
+  createFinanceTransactions, deleteFinanceTransaction, extendOpenSeries, listFinanceRange, listOpenBills, loadFinanceWindow,
+  updateFinanceTransaction,
 } from "../src/lib/finance";
+import { queryTransactions } from "../src/lib/finance-model";
 import { ensureCoreSchema, ensureFinanceSchema, ensureLinksSchema } from "../src/lib/schema";
 import { startFakeNeon } from "./pg-fake";
 
@@ -82,6 +84,22 @@ async function main() {
   await updateFinanceTransaction(ana, gym[11].id, { isRecurring: false });
   await extendOpenSeries(ana, "2027-06", now);
   assert.equal(await count("title = 'Academia'"), 12);
+
+  // Bills and range queries are per account, and open series owe their months there too
+  await createFinanceTransactions("caio@x.com", { ...base, title: "Internet", date: "2026-05-10", status: "pending" , openEnded: true });
+  await createFinanceTransactions("caio@x.com", { ...base, title: "Pago", date: "2026-06-16", isRecurring: false });
+  await createFinanceTransactions("caio@x.com", { ...base, type: "income", title: "A receber", date: "2026-06-16", status: "pending", isRecurring: false });
+  const bills = await listOpenBills("caio@x.com", "2026-06-15");
+  assert.deepEqual([bills.overdue.map((t) => t.date), bills.upcoming.map((t) => t.date)], [["2026-05-10", "2026-06-10"], []]);
+  assert.deepEqual((await listOpenBills("caio@x.com", "2026-07-05")).upcoming.map((t) => t.date), ["2026-07-10"]);
+  assert.equal(bills.totalCents, 400000);
+  const june = await listFinanceRange("caio@x.com", "2026-06", "2026-06");
+  assert.equal(june.length, 3);
+  const q = queryTransactions(june, { text: "internet" });
+  assert.deepEqual([q.count, q.expenseCents, q.pendingExpenseCents, q.incomeCents], [1, 200000, 200000, 0]);
+  assert.equal(queryTransactions(june, { text: "MORADIA" }).count, 3); // category name, any case
+  assert.equal(queryTransactions(june, { type: "income" }).incomeCents, 200000);
+  assert.equal(queryTransactions(june, { text: "mercado" }).count, 0);
 
   console.log("finance-db: ok");
 }

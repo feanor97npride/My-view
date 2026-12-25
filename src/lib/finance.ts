@@ -3,7 +3,9 @@ import crypto from "node:crypto";
 import {
   addMonthsToDate,
   currentMonthKey,
+  pickBills,
   shiftMonthKey,
+  type Bills,
   type FinanceScope,
   type FinanceStatus,
   type FinanceTransaction,
@@ -11,6 +13,7 @@ import {
   type PaymentMethod,
 } from "./finance-model";
 import { logError } from "./logger";
+import { addDaysKey } from "./task-dates";
 import { ensureFinanceSchema } from "./schema";
 
 let tablesEnsured = false;
@@ -84,6 +87,30 @@ export async function loadFinanceWindow(
     transactions: txRows.map((r) => mapRow(r as Record<string, unknown>)),
     budgetCents: Number.isFinite(budgetCents) && budgetCents > 0 ? budgetCents : 0,
   };
+}
+
+// Everything between two months (inclusive), after creating the months open series still owe.
+export async function listFinanceRange(userEmail: string, fromMonth: string, toMonth: string): Promise<FinanceTransaction[]> {
+  await ensureFinanceTables();
+  await extendOpenSeries(userEmail, toMonth).catch((err) => logError("finance", "Falha ao estender recorrências", err));
+  const rows = await getSql()`
+    SELECT id, type, scope, title, amount_cents, category, tx_date, status, payment_method, is_recurring, recurrence_group_id, notes, created_at
+    FROM finance_transactions
+    WHERE user_email = ${userEmail} AND tx_date >= ${`${fromMonth}-01`} AND tx_date <= ${`${toMonth}-31`}
+    ORDER BY tx_date DESC, created_at DESC`;
+  return rows.map((r) => mapRow(r as Record<string, unknown>));
+}
+
+export async function listOpenBills(userEmail: string, todayKey: string, days = 7): Promise<Bills> {
+  await ensureFinanceTables();
+  const limit = addDaysKey(todayKey, days);
+  await extendOpenSeries(userEmail, limit.slice(0, 7)).catch((err) => logError("finance", "Falha ao estender recorrências", err));
+  const rows = await getSql()`
+    SELECT id, type, scope, title, amount_cents, category, tx_date, status, payment_method, is_recurring, recurrence_group_id, notes, created_at
+    FROM finance_transactions
+    WHERE user_email = ${userEmail} AND type = 'expense' AND status = 'pending' AND tx_date <= ${limit}
+    ORDER BY tx_date`;
+  return pickBills(rows.map((r) => mapRow(r as Record<string, unknown>)), todayKey, days);
 }
 
 export type CreateTransactionInput = {

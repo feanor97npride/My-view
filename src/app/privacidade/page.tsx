@@ -89,7 +89,7 @@ export default function PrivacidadePage() {
               <strong>E-mails no banco de dados:</strong> apenas metadados mínimos de classificação (ID da mensagem, remetente, assunto, data de recebimento, status de leitura, se está na caixa de entrada e categoria), isolados por conta. <strong>O corpo completo dos e-mails nunca é gravado em banco de dados.</strong>
             </li>
             <li>
-              <strong>Financeiro:</strong> os lançamentos que você registra (descrição, valor, data, categoria, forma de pagamento e situação) e o teto mensal de gastos.
+              <strong>Financeiro:</strong> os lançamentos que você registra (descrição, valor, data, categoria, forma de pagamento e situação) e o teto mensal de gastos. Quando você pergunta sobre gastos ao assistente, os lançamentos necessários para responder são enviados ao serviço de inteligência artificial.
             </li>
             <li>
               <strong>Assistente:</strong> as 20 mensagens mais recentes da conversa, os fatos que você pede para ele lembrar e o último briefing do dia. Você pode limpar a conversa e apagar as memórias no próprio assistente.
