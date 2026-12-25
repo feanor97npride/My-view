@@ -6,6 +6,8 @@ import { cache } from "react";
 import { ANTHROPIC_MODEL } from "./ai";
 import { BULK_CATEGORIES, CATEGORIES, categorize, isCategory, parseCategory, type Category, type EmailRule } from "./email-rules";
 import { pickAwaiting, type Awaiting, type EmailItem, type ThreadLike } from "./email-view";
+import { countUnreadAction, emailsDb, readEmailStates, saveInInbox, type EmailState } from "./email-state";
+import { fetchWithTimeout } from "./http";
 import { logWarn } from "./logger";
 import { buildNewsletterGmailQuery, matchesNewsletter } from "./newsletter";
 import { getEmailRules } from "./prefs";
@@ -84,7 +86,7 @@ const MSG_FIELDS =
   "id,threadId,snippet,internalDate,labelIds,payload(headers,filename,mimeType,body(size,attachmentId),parts(filename,mimeType,body(size,attachmentId),parts(filename,mimeType,body(size,attachmentId),parts(filename,mimeType,body(size,attachmentId)))))";
 
 export async function getAttachment(token: string, messageId: string, attachmentId: string): Promise<Buffer> {
-  const res = await gget<{ data?: string }>(`/messages/${messageId}/attachments/${attachmentId}`, token);
+  const res = await gget<{ data?: string }>(`/messages/${messageId}/attachments/${attachmentId}`, token, 45_000); // can be a large file
   const b64 = (res.data ?? "").replace(/-/g, "+").replace(/_/g, "/");
   return Buffer.from(b64, "base64");
 }
@@ -190,17 +192,17 @@ async function mapConcurrent<T, R>(items: readonly T[], limit: number, fn: (item
 const isQuotaError = (status: number, body: string) =>
   status === 429 || (status === 403 && /quota|rateLimitExceeded|userRateLimitExceeded|Total Query Cost/i.test(body));
 
-async function gmailFetch(url: string, token: string, init?: RequestInit): Promise<Response> {
+async function gmailFetch(url: string, token: string, init?: RequestInit, ms?: number): Promise<Response> {
   const maxAttempts = 3;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout("O Gmail", url, {
       ...init,
       headers: {
         Authorization: `Bearer ${token}`,
         ...(init?.headers ?? {}),
       },
       cache: "no-store",
-    });
+    }, ms);
     if (res.ok) return res;
     const text = await res.text();
     if (attempt < maxAttempts - 1 && isQuotaError(res.status, text)) {
@@ -219,8 +221,8 @@ async function gmailFetch(url: string, token: string, init?: RequestInit): Promi
   throw new Error("Cota temporária do Gmail atingida (Total Query Cost). Aguarde ~1 minuto e tente novamente.");
 }
 
-async function gget<T>(path: string, token: string): Promise<T> {
-  const res = await gmailFetch(`https://gmail.googleapis.com/gmail/v1/users/me${path}`, token);
+async function gget<T>(path: string, token: string, ms?: number): Promise<T> {
+  const res = await gmailFetch(`https://gmail.googleapis.com/gmail/v1/users/me${path}`, token, undefined, ms);
   return res.json();
 }
 
@@ -233,9 +235,9 @@ async function gpost(path: string, token: string, body: unknown): Promise<void> 
 }
 
 async function fallbackEmailsFromDb(userEmail: string) {
-  const sql = neon(process.env.DATABASE_URL ?? "");
+  const sql = await emailsDb();
   const rows = await sql`
-    SELECT id, sender, subject, received_at, unread, category
+    SELECT id, sender, subject, received_at, unread, category, in_inbox
     FROM emails
     WHERE user_email = ${userEmail}
     ORDER BY received_at DESC
@@ -250,6 +252,7 @@ async function fallbackEmailsFromDb(userEmail: string) {
       subject: String(r.subject ?? "(sem assunto)"),
       receivedAt: new Date(r.received_at as string | Date).toISOString(),
       unread: Boolean(r.unread),
+      inInbox: r.in_inbox !== false,
       category: String(r.category ?? "informativo"),
       snippet: "",
       attachments: [] as EmailAttachment[],
@@ -282,7 +285,7 @@ async function syncEmailsUncached(token: string, userEmail: string, userRules: E
     throw err;
   }
 
-  const sql = neon(process.env.DATABASE_URL ?? "");
+  const sql = await emailsDb();
   const ids = msgs.map((m) => m.id);
   const known = ids.length
     ? await sql`SELECT id, category, classified_by FROM emails WHERE id = ANY(${ids}) AND (user_email = ${userEmail} OR user_email = '')`
@@ -354,12 +357,14 @@ async function syncEmailsUncached(token: string, userEmail: string, userRules: E
   for (const d of drafts) {
     const receivedAt = new Date(Number(d.m.internalDate)).toISOString();
     const unread = d.m.labelIds?.includes("UNREAD") ?? false;
+    const inInbox = d.m.labelIds?.includes("INBOX") ?? false;
     rows.push({
       id: d.m.id,
       sender: d.sender,
       subject: d.subject,
       received_at: receivedAt,
       unread,
+      in_inbox: inInbox,
       category: d.category,
       classified_by: d.by,
       user_email: userEmail,
@@ -371,6 +376,7 @@ async function syncEmailsUncached(token: string, userEmail: string, userRules: E
       subject: d.subject,
       receivedAt,
       unread,
+      inInbox,
       category: d.category as string,
       snippet: d.m.snippet ?? "", // raw: still HTML-encoded, decoded where it is displayed
       attachments: extractAttachments(d.m.payload),
@@ -379,10 +385,10 @@ async function syncEmailsUncached(token: string, userEmail: string, userRules: E
 
   if (rows.length) {
     await sql`
-      INSERT INTO emails (id, sender, subject, received_at, unread, category, classified_by, user_email, updated_at)
-      SELECT id, sender, subject, received_at, unread, category, classified_by, user_email, now()
+      INSERT INTO emails (id, sender, subject, received_at, unread, in_inbox, category, classified_by, user_email, updated_at)
+      SELECT id, sender, subject, received_at, unread, in_inbox, category, classified_by, user_email, now()
       FROM json_populate_recordset(NULL::emails, ${JSON.stringify(rows)})
-      ON CONFLICT (id) DO UPDATE SET unread = EXCLUDED.unread, category = EXCLUDED.category,
+      ON CONFLICT (id) DO UPDATE SET unread = EXCLUDED.unread, in_inbox = EXCLUDED.in_inbox, category = EXCLUDED.category,
         classified_by = EXCLUDED.classified_by, user_email = EXCLUDED.user_email, updated_at = now()`;
   }
 
@@ -399,7 +405,7 @@ const cachedSyncEmails = unstable_cache(
     void rulesKey;
     return syncEmailsUncached(token, userEmail, userRules, pageKey || undefined);
   },
-  ["gmail-sync"],
+  ["gmail-sync-v2"],
   { revalidate: 600, tags: ["emails"] },
 );
 
@@ -412,15 +418,8 @@ export const syncEmails = cache(async (token: string, pageToken?: string) => {
   const rulesKey = JSON.stringify(userRules);
   const raw = await cachedSyncEmails(userEmail, rulesKey, pageToken ?? "", token, userRules);
 
-  // Overlay latest unread/category state from Postgres (0 Gmail quota cost) so actions reflect immediately without busting the Gmail cache.
-  const ids = raw.emails.map((e) => e.id);
-  const dbRows = ids.length
-    ? await neon(process.env.DATABASE_URL ?? "")`
-        SELECT id, unread, category FROM emails
-        WHERE id = ANY(${ids}) AND (user_email = ${userEmail} OR user_email = '')`
-        .catch(() => [] as { id: string; unread: boolean; category: string }[])
-    : [];
-  const dbMap = new Map(dbRows.map((r) => [r.id as string, r]));
+  // Overlay latest unread/category/inbox state from Postgres (0 Gmail quota cost) so actions reflect immediately without busting the Gmail cache.
+  const dbMap = await readEmailStates(userEmail, raw.emails.map((e) => e.id)).catch(() => new Map<string, EmailState>());
 
   return {
     counts: raw.counts,
@@ -428,8 +427,9 @@ export const syncEmails = cache(async (token: string, pageToken?: string) => {
       const ov = dbMap.get(e.id);
       return {
         ...e,
-        unread: ov ? Boolean(ov.unread) : e.unread,
-        category: ov?.category ? String(ov.category) : e.category,
+        unread: ov ? ov.unread : e.unread,
+        category: ov?.category ? ov.category : e.category,
+        inInbox: ov?.inInbox ?? e.inInbox,
         receivedAt: new Date(e.receivedAt),
       };
     }),
@@ -515,16 +515,7 @@ export const emailCounts = cache(async (): Promise<Record<string, number>> => {
 });
 
 // Unread action e-mails from the database only (no Gmail call), cheap enough for the menu badge on every page.
-export const unreadActionCount = cache(async (): Promise<number> => {
-  const userEmail = (await getCurrentUserEmail()) ?? "";
-  const sql = neon(process.env.DATABASE_URL ?? "");
-  const rows = await sql`
-    SELECT COUNT(*)::int AS n FROM emails
-    WHERE unread AND category IN ('acao', 'seguranca')
-      AND received_at > now() - interval '7 days'
-      AND user_email = ${userEmail}`;
-  return rows[0]?.n ?? 0;
-});
+export const unreadActionCount = cache(async (): Promise<number> => countUnreadAction((await getCurrentUserEmail()) ?? ""));
 
 const cachedAwaitingReply = unstable_cache(
   async (myEmail: string, minDays: number, dayKey: string, token: string) => {
@@ -550,12 +541,20 @@ export const awaitingReply = cache(async (token: string, myEmail: string, minDay
   return cachedAwaitingReply(myEmail, minDays, dayKey, token);
 });
 
+// Gmail already changed at this point, so a database failure is only logged.
+async function recordInInbox(ids: string[], inInbox: boolean): Promise<void> {
+  const userEmail = (await getCurrentUserEmail()) ?? "";
+  await saveInInbox(userEmail, ids, inInbox).catch((err) => logWarn("gmail", "Falha ao atualizar in_inbox no DB", err));
+}
+
 export async function archiveEmail(token: string, id: string): Promise<void> {
   await gpost(`/messages/${encodeURIComponent(id)}/modify`, token, { removeLabelIds: ["INBOX"] });
+  await recordInInbox([id], false);
 }
 
 export async function unarchiveEmail(token: string, id: string): Promise<void> {
   await gpost(`/messages/${encodeURIComponent(id)}/modify`, token, { addLabelIds: ["INBOX"] });
+  await recordInInbox([id], true);
 }
 
 export async function markEmailsRead(token: string, ids: string[]): Promise<void> {
@@ -597,7 +596,7 @@ export async function createFollowupDraft(
     "Obrigado!",
   ];
   const raw = Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
-  const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
+  const res = await fetchWithTimeout("O Gmail", "https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ message: { threadId: input.threadId, raw } }),
@@ -609,7 +608,7 @@ export async function createFollowupDraft(
 }
 
 export async function deleteDraft(token: string, draftId: string): Promise<void> {
-  const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/drafts/${encodeURIComponent(draftId)}`, {
+  const res = await fetchWithTimeout("O Gmail", `https://gmail.googleapis.com/gmail/v1/users/me/drafts/${encodeURIComponent(draftId)}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
@@ -663,7 +662,7 @@ export async function createReplyDraftWithAI(
     ...text.split(/\r?\n/),
   ];
   const raw = Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
-  const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
+  const res = await fetchWithTimeout("O Gmail", "https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ message: { threadId: input.threadId, raw } }),
@@ -689,7 +688,7 @@ export async function createTemplateDraft(
     ...input.body.split(/\r?\n/),
   ];
   const raw = Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
-  const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
+  const res = await fetchWithTimeout("O Gmail", "https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ message: { threadId: input.threadId, raw } }),
@@ -750,6 +749,7 @@ export async function summarizeInformativosWithAI(
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    signal: AbortSignal.timeout(15000),
     body: JSON.stringify({
       model: ANTHROPIC_MODEL,
       max_tokens: 1024,
@@ -788,23 +788,23 @@ export async function muteSenderFilter(token: string, senderEmail: string, archi
   });
   const j = (await res.json()) as { id: string };
   if (archiveIds.length > 0) {
-    await gpost("/messages/batchModify", token, { ids: archiveIds, removeLabelIds: ["INBOX"] }).catch((err) =>
-      logWarn("gmail", "Falha ao arquivar após criar filtro", err),
-    );
+    await gpost("/messages/batchModify", token, { ids: archiveIds, removeLabelIds: ["INBOX"] })
+      .then(() => recordInInbox(archiveIds, false))
+      .catch((err) => logWarn("gmail", "Falha ao arquivar após criar filtro", err));
   }
   return { id: j.id };
 }
 
 export async function deleteSenderFilter(token: string, filterId: string, restoreIds: string[] = []): Promise<void> {
-  const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/settings/filters/${encodeURIComponent(filterId)}`, {
+  const res = await fetchWithTimeout("O Gmail", `https://gmail.googleapis.com/gmail/v1/users/me/settings/filters/${encodeURIComponent(filterId)}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   });
   if (!res.ok && res.status !== 404) throw new Error(`Gmail ${res.status}: ${(await res.text()).slice(0, 200)}`);
   if (restoreIds.length > 0) {
-    await gpost("/messages/batchModify", token, { ids: restoreIds, addLabelIds: ["INBOX"] }).catch((err) =>
-      logWarn("gmail", "Falha ao restaurar após remover filtro", err),
-    );
+    await gpost("/messages/batchModify", token, { ids: restoreIds, addLabelIds: ["INBOX"] })
+      .then(() => recordInInbox(restoreIds, true))
+      .catch((err) => logWarn("gmail", "Falha ao restaurar após remover filtro", err));
   }
 }

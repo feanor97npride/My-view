@@ -123,7 +123,7 @@ export async function POST(req: Request) {
 
   const mailSummary = mail
     ? mail.emails
-        .filter((e) => e.unread || e.category === "acao" || e.category === "financeiro")
+        .filter((e) => e.inInbox !== false && (e.unread || e.category === "acao" || e.category === "financeiro"))
         .slice(0, 15)
         .map((e) => `- [id:${e.id}, thread:${e.threadId}] (${e.category}${e.unread ? ", não lido" : ""}) De: ${e.sender} | Assunto: ${e.subject}`)
         .join("\n") || "Nenhum e-mail pendente."

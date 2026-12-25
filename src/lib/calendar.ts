@@ -1,5 +1,6 @@
 import { revalidateTag, unstable_cache } from "next/cache";
 import { cache } from "react";
+import { fetchWithTimeout } from "./http";
 import { DEFAULT_TZ } from "./task-dates";
 import { getCurrentUserEmail } from "./user";
 
@@ -99,7 +100,7 @@ const isCalendarQuota = (status: number, body: string) =>
 async function get<T>(path: string, token: string): Promise<T> {
   const maxAttempts = 4;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const res = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    const res = await fetchWithTimeout("O Google Agenda", `${API}${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
     if (res.ok) return res.json();
     const text = await res.text();
     if (attempt < maxAttempts - 1 && isCalendarQuota(res.status, text)) {
@@ -330,7 +331,7 @@ export async function createCalendarEvent(
     payload.recurrence = input.recurrence;
   }
 
-  const res = await fetch(`${API}/calendars/${cal}/events`, {
+  const res = await fetchWithTimeout("O Google Agenda", `${API}/calendars/${cal}/events`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -343,7 +344,7 @@ export async function createCalendarEvent(
 }
 
 export async function deleteCalendarEvent(token: string, eventId: string, calendarId = "primary"): Promise<void> {
-  const res = await fetch(`${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, {
+  const res = await fetchWithTimeout("O Google Agenda", `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",

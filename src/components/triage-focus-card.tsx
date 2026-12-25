@@ -213,7 +213,7 @@ export default function TriageFocusCard({
             onClick={() =>
               openInObsidian({
                 title: focus.subject.replace(/[\\/:*?"<>|]/g, "-").slice(0, 80),
-                content: `# ${focus.subject}\n\n- **De:** ${focus.sender}\n- **Data:** ${focus.when}\n- **Categoria:** ${label(focus.category)}\n- **Gmail:** [Abrir conversa](${focus.url})\n\n## Resumo\n${decodeEntities(focus.snippet)}`,
+                content: `# ${focus.subject}\n\n- **De:** ${focus.sender}\n- **Data:** ${focus.when}\n- **Categoria:** ${view.labelOf(focus.category)}\n- **Gmail:** [Abrir conversa](${focus.url})\n\n## Resumo\n${decodeEntities(focus.snippet)}`,
               })
             }
             title="Salvar resumo do e-mail no Obsidian"

@@ -24,6 +24,7 @@ export async function ensureCoreSchema(sql: Sql): Promise<void> {
       updated_at timestamptz NOT NULL DEFAULT now()
     )`;
   await sql`ALTER TABLE emails ADD COLUMN IF NOT EXISTS user_email text NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE emails ADD COLUMN IF NOT EXISTS in_inbox boolean`; // null = not known yet
   await sql`CREATE INDEX IF NOT EXISTS emails_user_idx ON emails (user_email, received_at DESC)`;
 }
 

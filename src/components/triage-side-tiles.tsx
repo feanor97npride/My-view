@@ -42,7 +42,7 @@ export default function TriageSideTiles({ visible, resumo, onFilter }: Props) {
       <section aria-label="Trabalho" className={`${CARD} flex flex-col gap-2 border-0`} style={fill("trabalho")}>
         <span className="text-[13px] font-bold uppercase tracking-[0.06em]">Trabalho</span>
         <span className="font-display text-4xl font-bold leading-none tabular-nums">{resumo.porCategoria.trabalho ?? 0}</span>
-        <span className="text-sm">{plural(new Set(visible.filter((i) => i.category === "trabalho").map((i) => senderInfo(i.sender).email)).size, "remetente", "remetentes")}</span>
+        <span className="text-sm">{plural(new Set(visible.filter((i) => i.category === "trabalho" && i.inInbox !== false).map((i) => senderInfo(i.sender).email)).size, "remetente", "remetentes")}</span>
         <button type="button" onClick={() => onFilter("trabalho")} className="mt-1 min-h-11 rounded-2xl px-4 text-sm font-bold" style={{ background: "var(--kt-trabalho)", color: "var(--k-trabalho)" }}>
           Abrir mesa de trabalho
         </button>
