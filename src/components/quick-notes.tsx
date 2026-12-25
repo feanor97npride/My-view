@@ -15,27 +15,50 @@ export default function QuickNotes({ initialText, obsidianVault }: { initialText
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
+  const textRef = useRef(initialText); // what is on screen now
+  const baseRef = useRef(initialText); // what this tab last knew to be saved
+  const savingRef = useRef(false);
+
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
-  const save = async (next: string) => {
+  // One save at a time: each one tells the server which text it started from, so notes added meanwhile
+  // in another tab or by the assistant are joined instead of overwritten.
+  const save = async () => {
+    if (savingRef.current) return; // the running save picks up the latest text when it ends
+    savingRef.current = true;
+    const sent = textRef.current;
+    let ok = false;
     setStatus("saving");
     try {
       const res = await fetch("/api/notes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: next }),
+        body: JSON.stringify({ text: sent, base: baseRef.current }),
       });
-      setStatus(res.ok ? "saved" : "error");
+      ok = res.ok;
+      if (ok) {
+        const saved = ((await res.json().catch(() => ({}))) as { text?: string }).text ?? sent;
+        baseRef.current = sent;
+        if (textRef.current === sent) {
+          textRef.current = saved;
+          baseRef.current = saved;
+          setText(saved);
+        }
+      }
     } catch {
-      setStatus("error");
+      ok = false;
     }
+    savingRef.current = false;
+    if (ok && textRef.current !== baseRef.current) void save();
+    else setStatus(ok ? "saved" : "error");
   };
 
   const onChange = (next: string) => {
+    textRef.current = next;
     setText(next);
     setStatus("idle");
     if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => void save(next), 600);
+    timerRef.current = setTimeout(() => void save(), 600);
   };
 
   const turnIntoTask = async () => {

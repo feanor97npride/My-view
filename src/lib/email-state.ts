@@ -36,6 +36,22 @@ export async function saveInInbox(userEmail: string, ids: string[], inInbox: boo
     WHERE id = ANY(${ids}) AND (user_email = ${userEmail} OR user_email = '')`;
 }
 
+const KEEP_DAYS = 90; // also stated in the privacy policy
+let lastCleanup = 0;
+
+// Deletes the sender and subject of e-mails older than KEEP_DAYS, for every account; Gmail is not touched.
+// Rows seen in the last day stay: they are still in someone's queue, and would only be classified (and paid for) again.
+export async function dropOldEmails(now = Date.now()): Promise<number> {
+  if (now - lastCleanup < 6 * 60 * 60_000) return 0;
+  const sql = await emailsDb();
+  const rows = await sql`
+    DELETE FROM emails
+    WHERE received_at < now() - make_interval(days => ${KEEP_DAYS}::int) AND updated_at < now() - interval '1 day'
+    RETURNING id`;
+  lastCleanup = now;
+  return rows.length;
+}
+
 // Number shown on the menu: unread e-mails that need action and were not archived.
 export async function countUnreadAction(userEmail: string): Promise<number> {
   const sql = await emailsDb();

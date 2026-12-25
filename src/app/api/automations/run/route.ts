@@ -9,7 +9,7 @@ import {
   getAutomationPrefs,
   getAutomationState,
   getDefaultClickupList,
-  setAutomationState,
+  recordAutomationRun,
 } from "@/lib/prefs";
 import { dueForKey, isDayKey } from "@/lib/task-dates";
 
@@ -71,10 +71,8 @@ export async function POST(req: Request) {
 
   let replanned = 0;
   let followups = 0;
-  const nextState = {
-    lastReplanDate: state.lastReplanDate,
-    followupThreads: { ...(state.followupThreads ?? {}) },
-  };
+  const known = state.followupThreads ?? {};
+  const done: { lastReplanDate?: string; followupThreads: Record<string, string> } = { followupThreads: {} };
   let stateChanged = false;
 
   if (prefs.autoReplan && Array.isArray(body.replan) && body.replan.length > 0 && state.lastReplanDate !== todayKey) {
@@ -87,7 +85,7 @@ export async function POST(req: Request) {
     );
     replanned = results.filter((r) => r.status === "fulfilled").length;
     if (replanned > 0) {
-      nextState.lastReplanDate = todayKey;
+      done.lastReplanDate = todayKey;
       stateChanged = true;
     }
   }
@@ -95,7 +93,7 @@ export async function POST(req: Request) {
   if (prefs.autoFollowupTask && Array.isArray(body.waiting) && body.waiting.length > 0) {
     const dueMs = dueForKey(todayKey);
     const pending = body.waiting
-      .filter((w) => w?.threadId && w?.subject && !nextState.followupThreads[w.threadId])
+      .filter((w) => w?.threadId && w?.subject && !known[w.threadId])
       .slice(0, MAX_FOLLOWUPS_PER_RUN);
 
     for (const item of pending) {
@@ -105,7 +103,7 @@ export async function POST(req: Request) {
           description: `Criada automaticamente pelo radar de e-mails aguardando resposta.\nPara: ${item.to} (há ${item.dias} dias sem resposta)`,
           dueMs,
         });
-        nextState.followupThreads[item.threadId] = todayKey;
+        done.followupThreads[item.threadId] = todayKey;
         followups++;
         stateChanged = true;
       } catch (err) {
@@ -115,7 +113,7 @@ export async function POST(req: Request) {
   }
 
   if (stateChanged) {
-    await setAutomationState(nextState).catch((err) => logWarn("automations", "Falha ao salvar estado", err));
+    await recordAutomationRun(done).catch((err) => logWarn("automations", "Falha ao salvar estado", err));
     revalidateTag("tasks");
   }
 

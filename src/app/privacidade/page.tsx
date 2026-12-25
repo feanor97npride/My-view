@@ -24,7 +24,7 @@ export default function PrivacidadePage() {
       <article className="card bento-card flex flex-col gap-6 p-6 sm:p-8">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">Política de Privacidade — MY-VIEW</h1>
-          <p className="mt-1 text-sm text-mute">Última atualização: 24 de novembro de 2026</p>
+          <p className="mt-1 text-sm text-mute">Última atualização: 25 de dezembro de 2026</p>
         </div>
 
         <section className="flex flex-col gap-2 text-sm leading-relaxed">
@@ -86,7 +86,16 @@ export default function PrivacidadePage() {
           <h2 className="font-display text-lg font-semibold">4. Armazenamento, segurança e retenção</h2>
           <ul className="list-disc space-y-1.5 pl-5">
             <li>
-              <strong>O que é armazenado no banco de dados:</strong> apenas metadados mínimos de classificação de e-mails (ID da mensagem, remetente, assunto, data de recebimento, status de leitura e categoria) e suas preferências de configuração (regras de triagem, listas e notas rápidas), isolados por e-mail da conta. <strong>O corpo completo dos e-mails nunca é gravado em banco de dados.</strong>
+              <strong>E-mails no banco de dados:</strong> apenas metadados mínimos de classificação (ID da mensagem, remetente, assunto, data de recebimento, status de leitura, se está na caixa de entrada e categoria), isolados por conta. <strong>O corpo completo dos e-mails nunca é gravado em banco de dados.</strong>
+            </li>
+            <li>
+              <strong>Financeiro:</strong> os lançamentos que você registra (descrição, valor, data, categoria, forma de pagamento e situação) e o teto mensal de gastos.
+            </li>
+            <li>
+              <strong>Assistente:</strong> as 20 mensagens mais recentes da conversa, os fatos que você pede para ele lembrar e o último briefing do dia. Você pode limpar a conversa e apagar as memórias no próprio assistente.
+            </li>
+            <li>
+              <strong>Preferências e organização:</strong> regras de triagem, categorias, modelos de resposta, notas rápidas, e-mails adiados, contagem de uso dos recursos de IA e o vínculo entre uma tarefa e o e-mail que a originou (com o assunto do e-mail).
             </li>
             <li>
               <strong>Sessão e criptografia:</strong> tokens OAuth da sessão Google permanecem em cookies HTTP-only criptografados (via Auth.js). Tokens opcionais de integrações salvos no banco (ClickUp, GitHub e chave TTS) são criptografados em repouso com AES-256-GCM.
@@ -95,7 +104,7 @@ export default function PrivacidadePage() {
               <strong>Comunicação segura:</strong> todo o tráfego entre seu navegador, o servidor da aplicação e as APIs do Google ocorre exclusivamente via HTTPS/TLS.
             </li>
             <li>
-              <strong>Retenção:</strong> os metadados permanecem armazenados apenas enquanto você utilizar a conta no MY-VIEW, podendo ser removidos mediante solicitação ou encerramento da conta.
+              <strong>Retenção:</strong> os metadados de e-mails recebidos há mais de 90 dias são apagados automaticamente do nosso banco, exceto os que ainda aparecem na sua fila de triagem; nada é apagado do seu Gmail. Os demais dados ficam guardados enquanto você utilizar a conta, ou até você apagá-los no painel ou solicitar a remoção.
             </li>
           </ul>
         </section>
@@ -103,7 +112,7 @@ export default function PrivacidadePage() {
         <section className="flex flex-col gap-2 text-sm leading-relaxed">
           <h2 className="font-display text-lg font-semibold">5. Compartilhamento com provedores de infraestrutura</h2>
           <p>
-            O MY-VIEW utiliza serviços essenciais de hospedagem web (Vercel) e banco de dados (Neon PostgreSQL) para operar a aplicação. Quando a classificação automática por assunto/remetente ou recursos de assistente estão ativos com chave configurada, apenas os trechos estritamente necessários à solicitação do usuário são processados em trânsito, sem uso para treinamento de modelos.
+            O MY-VIEW utiliza serviços essenciais de hospedagem web (Vercel) e banco de dados (Neon PostgreSQL) para operar a aplicação. Quando a classificação automática por assunto/remetente ou recursos de assistente estão ativos com chave configurada, apenas os trechos necessários à solicitação são enviados à Anthropic, que fornece a inteligência artificial. Ao usar a leitura em voz alta, o texto lido é enviado ao serviço de voz da Microsoft ou, se você configurar uma chave, ao do Google.
           </p>
         </section>
 
@@ -132,7 +141,7 @@ export default function PrivacidadePage() {
         <section className="flex flex-col gap-2 text-sm leading-relaxed">
           <h2 className="font-display text-lg font-semibold">7. Cookies e armazenamento local</h2>
           <p>
-            O MY-VIEW utiliza apenas cookies estritamente necessários para autenticação e proteção contra CSRF (Auth.js), além de <code>localStorage</code> no navegador para salvar sua preferência de tema (claro ou escuro). Não utilizamos cookies de rastreamento ou publicidade de terceiros.
+            O MY-VIEW utiliza apenas cookies estritamente necessários para autenticação e proteção contra CSRF (Auth.js), além de <code>localStorage</code> no navegador para salvar preferências deste dispositivo, como tema, menu, ordem das tarefas e newsletters já ouvidas. Não utilizamos cookies de rastreamento ou publicidade de terceiros.
           </p>
         </section>
 

@@ -25,16 +25,16 @@ import {
   getUserClickupToken,
   getUserGithubToken,
   getUserGoogleTtsKey,
-  setAutoReadEmailRules,
+  changeAutoReadEmailRules,
   setAutomationPrefs,
   setAwaitingDays,
-  setCustomCategories,
+  changeCustomCategories,
   setDefaultClickupList,
-  setEmailRules,
+  changeEmailRules,
   setKeyboardShortcutsEnabled,
   setMeetingWindow,
   setPlanPrefs,
-  setReplyTemplates,
+  changeReplyTemplates,
   setSelectedCalendars,
   setUserClickupToken,
   setUserGithubToken,
@@ -94,8 +94,7 @@ async function addAutoReadRule(formData: FormData) {
   await requireSettings();
   const pattern = String(formData.get("pattern") ?? "").trim().toLowerCase();
   if (!pattern) redirect("/configuracoes?aba=emails");
-  const current = await getAutoReadEmailRules().catch(() => []);
-  await setAutoReadEmailRules([...current, pattern]);
+  await changeAutoReadEmailRules((current) => [...current, pattern]);
   revalidatePath("/", "layout");
   redirect("/configuracoes?autoread=ok");
 }
@@ -104,8 +103,7 @@ async function removeAutoReadRule(formData: FormData) {
   "use server";
   await requireSettings();
   const pattern = String(formData.get("pattern") ?? "").trim().toLowerCase();
-  const current = await getAutoReadEmailRules().catch(() => []);
-  await setAutoReadEmailRules(current.filter((p) => p !== pattern));
+  await changeAutoReadEmailRules((current) => current.filter((p) => p !== pattern));
   revalidatePath("/", "layout");
   redirect("/configuracoes?autoread=removida");
 }
@@ -170,16 +168,17 @@ async function savePlan(formData: FormData) {
 async function addRule(formData: FormData) {
   "use server";
   await requireSettings();
-  const custom = await getCustomCategories().catch(() => []);
-  const customIds = custom.map((c) => c.id);
+  const customIds = (await getCustomCategories()).map((c) => c.id);
   const rule = normalizeRule(
     { match: String(formData.get("match") ?? ""), category: String(formData.get("category") ?? "") },
     customIds,
   );
   if (!rule) redirect("/configuracoes?regra=invalida");
-  const others = (await getEmailRules()).filter((r) => r.match !== rule.match); // same sender again replaces its category
-  if (others.length >= MAX_RULES) redirect("/configuracoes?regra=cheia");
-  await setEmailRules([...others, rule]);
+  const saved = await changeEmailRules(customIds, (current) => {
+    const others = current.filter((r) => r.match !== rule.match); // same sender again replaces its category
+    return others.length >= MAX_RULES ? null : [...others, rule];
+  });
+  if (!saved) redirect("/configuracoes?regra=cheia");
   revalidatePath("/", "layout");
   redirect("/configuracoes?regra=ok");
 }
@@ -188,7 +187,8 @@ async function removeRule(formData: FormData) {
   "use server";
   await requireSettings();
   const match = String(formData.get("match") ?? "");
-  await setEmailRules((await getEmailRules()).filter((r) => r.match !== match));
+  const customIds = (await getCustomCategories()).map((c) => c.id);
+  await changeEmailRules(customIds, (current) => current.filter((r) => r.match !== match));
   revalidatePath("/", "layout");
   redirect("/configuracoes?regra=removida");
 }
@@ -204,9 +204,7 @@ async function addCustomCategory(formData: FormData) {
   if (!label || id.length < 2 || isCategory(id) || id === "aguardando") {
     redirect("/configuracoes?cat=invalida");
   }
-  const current = await getCustomCategories().catch(() => []);
-  const others = current.filter((c) => c.id !== id);
-  await setCustomCategories([...others, { id, label, queue, chip }]);
+  await changeCustomCategories((current) => [...current.filter((c) => c.id !== id), { id, label, queue, chip }]);
   revalidatePath("/", "layout");
   redirect("/configuracoes?cat=ok");
 }
@@ -215,8 +213,7 @@ async function removeCustomCategory(formData: FormData) {
   "use server";
   await requireSettings();
   const id = String(formData.get("id") ?? "").trim().toLowerCase();
-  const current = await getCustomCategories().catch(() => []);
-  await setCustomCategories(current.filter((c) => c.id !== id));
+  await changeCustomCategories((current) => current.filter((c) => c.id !== id));
   revalidatePath("/", "layout");
   redirect("/configuracoes?cat=removida");
 }
@@ -227,8 +224,7 @@ async function addTemplate(formData: FormData) {
   const label = String(formData.get("tplLabel") ?? "").trim();
   const body = String(formData.get("tplBody") ?? "").trim();
   if (!label || !body) redirect("/configuracoes?tpl=invalido");
-  const current = await getReplyTemplates();
-  await setReplyTemplates([...current, { id: `tpl-${Date.now()}`, label, body }]);
+  await changeReplyTemplates((current) => [...current, { id: `tpl-${Date.now()}`, label, body }]);
   revalidatePath("/", "layout");
   redirect("/configuracoes?tpl=ok");
 }
@@ -237,8 +233,7 @@ async function removeTemplate(formData: FormData) {
   "use server";
   await requireSettings();
   const id = String(formData.get("tplId") ?? "");
-  const current = await getReplyTemplates();
-  await setReplyTemplates(current.filter((t) => t.id !== id));
+  await changeReplyTemplates((current) => current.filter((t) => t.id !== id));
   revalidatePath("/", "layout");
   redirect("/configuracoes?tpl=removido");
 }

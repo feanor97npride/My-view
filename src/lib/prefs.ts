@@ -11,6 +11,8 @@ import { normalizeAwaitingDays } from "./email-view";
 import { DEFAULT_PLAN, normalizePlanPrefs, type PlanPrefs } from "./task-dates";
 import { normalizeRule, QUEUE_CATEGORIES, type CustomCategory, type EmailRule, type QueueCategory } from "./email-rules";
 import { DEFAULT_NEWSLETTER_RULES, normalizeNewsletterText } from "./newsletter";
+import { appendNote, mergeNotes } from "./notes-merge";
+import { mutatePref } from "./pref-store";
 import { getCurrentUserEmail } from "./user";
 
 const CALENDARS = "calendars";
@@ -23,6 +25,7 @@ const CLICKUP_TOKEN = "clickup_token";
 const KEYBOARD_SHORTCUTS = "keyboard_shortcuts";
 const DAY_PLAN = "day_plan";
 const QUICK_NOTES = "quick_notes";
+const NOTES_MAX = 10_000;
 const SNOOZED_EMAILS = "snoozed_emails";
 const REPLY_TEMPLATES = "reply_templates";
 const ASSISTANT_MEMORY = "assistant_memory";
@@ -114,6 +117,15 @@ async function upsertPref(key: string, value: unknown): Promise<void> {
   revalidateTag("prefs");
 }
 
+// For values made of several items: changes only what the caller asked for, on top of what is saved right now.
+async function changePref<T>(key: string, change: (current: unknown) => T | null): Promise<T | null> {
+  const email = await getCurrentUserEmail();
+  if (!email) throw new Error("Não autenticado");
+  const saved = await mutatePref(email, key, email === primaryAllowedEmail(), change);
+  if (saved !== null) revalidateTag("prefs");
+  return saved;
+}
+
 // null = nothing saved yet, meaning "show every calendar".
 export async function getSelectedCalendars(): Promise<string[] | null> {
   const map = await loadPrefsMap();
@@ -128,9 +140,7 @@ const VALID_CHIPS = new Set([
   "chip-violet", "chip-green", "chip-blue", "chip-amber", "chip-pink", "chip-teal", "chip-red", "chip-slate",
 ]);
 
-export async function getCustomCategories(): Promise<CustomCategory[]> {
-  const map = await loadPrefsMap();
-  const raw = map[CUSTOM_CATEGORIES];
+function parseCategories(raw: unknown): CustomCategory[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((c): c is CustomCategory => !!c && typeof c === "object" && typeof (c as CustomCategory).id === "string" && typeof (c as CustomCategory).label === "string")
@@ -144,7 +154,11 @@ export async function getCustomCategories(): Promise<CustomCategory[]> {
     .slice(0, 25);
 }
 
-export async function setCustomCategories(cats: CustomCategory[]): Promise<void> {
+export async function getCustomCategories(): Promise<CustomCategory[]> {
+  return parseCategories((await loadPrefsMap())[CUSTOM_CATEGORIES]);
+}
+
+function cleanCategories(cats: CustomCategory[]): CustomCategory[] {
   const seen = new Set<string>();
   const clean: CustomCategory[] = [];
   for (const c of cats) {
@@ -159,19 +173,31 @@ export async function setCustomCategories(cats: CustomCategory[]): Promise<void>
       chip: VALID_CHIPS.has(c.chip) ? c.chip : "chip-violet",
     });
   }
-  await upsertPref(CUSTOM_CATEGORIES, clean.slice(0, 25));
+  return clean.slice(0, 25);
 }
+
+// These change* functions return the saved list, or null when `change` returned null (nothing saved).
+export async function changeCustomCategories(change: (current: CustomCategory[]) => CustomCategory[] | null): Promise<CustomCategory[] | null> {
+  return changePref(CUSTOM_CATEGORIES, (raw) => {
+    const next = change(parseCategories(raw));
+    return next && cleanCategories(next);
+  });
+}
+
+const parseRules = (raw: unknown, customIds: string[]): EmailRule[] =>
+  (Array.isArray(raw) ? (raw as { match: string; category: string }[]) : [])
+    .map((r) => normalizeRule(r, customIds))
+    .filter((r): r is EmailRule => r !== null);
 
 // Sender rules the owner edits in Configurações. Anything that no longer validates is dropped on read.
 export async function getEmailRules(): Promise<EmailRule[]> {
   const [map, custom] = await Promise.all([loadPrefsMap(), getCustomCategories()]);
-  const customIds = custom.map((c) => c.id);
-  const raw = (map[EMAIL_RULES] ?? []) as { match: string; category: string }[];
-  return raw.map((r) => normalizeRule(r, customIds)).filter((r): r is EmailRule => r !== null);
+  return parseRules(map[EMAIL_RULES], custom.map((c) => c.id));
 }
 
-export async function setEmailRules(rules: EmailRule[]): Promise<void> {
-  await upsertPref(EMAIL_RULES, rules);
+// `customIds`: the custom categories that exist now, needed to tell valid rules apart.
+export async function changeEmailRules(customIds: string[], change: (current: EmailRule[]) => EmailRule[] | null): Promise<EmailRule[] | null> {
+  return changePref(EMAIL_RULES, (raw) => change(parseRules(raw, customIds)));
 }
 
 // Minutes before a meeting when the alert starts showing; 30 until the owner changes it.
@@ -249,13 +275,20 @@ export async function getQuickNotes(): Promise<string> {
   return typeof map[QUICK_NOTES] === "string" ? map[QUICK_NOTES] : "";
 }
 
-export async function setQuickNotes(text: string): Promise<void> {
-  await upsertPref(QUICK_NOTES, text.slice(0, 10_000));
+export async function appendQuickNote(note: string): Promise<void> {
+  await changePref(QUICK_NOTES, (raw) => appendNote(typeof raw === "string" ? raw : "", note).slice(0, NOTES_MAX));
 }
 
-export async function getSnoozedEmails(): Promise<Record<string, string>> {
-  const map = await loadPrefsMap();
-  const raw = map[SNOOZED_EMAILS];
+// `base` is the text the tab started from; null replaces everything. Returns what was saved.
+export async function saveQuickNotes(text: string, base: string | null): Promise<string> {
+  const saved = await changePref(QUICK_NOTES, (raw) => {
+    const current = typeof raw === "string" ? raw : "";
+    return (base === null ? text : mergeNotes(base, text, current)).slice(0, NOTES_MAX);
+  });
+  return saved ?? text;
+}
+
+function parseSnoozed(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
@@ -264,13 +297,20 @@ export async function getSnoozedEmails(): Promise<Record<string, string>> {
   return out;
 }
 
-export async function setSnoozedEmails(next: Record<string, string>): Promise<void> {
-  await upsertPref(SNOOZED_EMAILS, next);
+export async function getSnoozedEmails(): Promise<Record<string, string>> {
+  return parseSnoozed((await loadPrefsMap())[SNOOZED_EMAILS]);
 }
 
-export async function getReplyTemplates(): Promise<ReplyTemplate[]> {
-  const map = await loadPrefsMap();
-  const raw = map[REPLY_TEMPLATES];
+// Snoozes one e-mail until a day (YYYY-MM-DD), or wakes it with null. Dates long past are dropped on the way.
+export async function setSnoozed(emailId: string, until: string | null): Promise<void> {
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+  await changePref(SNOOZED_EMAILS, (raw) => {
+    const kept = Object.entries(parseSnoozed(raw)).filter(([id, day]) => id !== emailId && day >= weekAgo);
+    return Object.fromEntries(until ? [...kept, [emailId, until]] : kept);
+  });
+}
+
+function parseTemplates(raw: unknown): ReplyTemplate[] {
   if (!Array.isArray(raw)) return DEFAULT_REPLY_TEMPLATES;
   const list = raw
     .filter((x): x is ReplyTemplate => !!x && typeof x === "object" && typeof (x as ReplyTemplate).label === "string" && typeof (x as ReplyTemplate).body === "string")
@@ -280,36 +320,36 @@ export async function getReplyTemplates(): Promise<ReplyTemplate[]> {
   return list.length > 0 ? list : DEFAULT_REPLY_TEMPLATES;
 }
 
-export async function setReplyTemplates(list: ReplyTemplate[]): Promise<void> {
-  const clean = list
-    .map((x, idx) => ({ id: x.id || `tpl-${idx}`, label: x.label.trim().slice(0, 50), body: x.body.trim().slice(0, 2000) }))
-    .filter((x) => x.label && x.body)
-    .slice(0, 10);
-  await upsertPref(REPLY_TEMPLATES, clean);
+export async function getReplyTemplates(): Promise<ReplyTemplate[]> {
+  return parseTemplates((await loadPrefsMap())[REPLY_TEMPLATES]);
 }
 
-export async function getAssistantMemory(): Promise<string[]> {
-  const map = await loadPrefsMap();
-  const raw = map[ASSISTANT_MEMORY];
+export async function changeReplyTemplates(change: (current: ReplyTemplate[]) => ReplyTemplate[]): Promise<void> {
+  await changePref(REPLY_TEMPLATES, (raw) =>
+    change(parseTemplates(raw))
+      .map((x, idx) => ({ id: x.id || `tpl-${idx}`, label: x.label.trim().slice(0, 50), body: x.body.trim().slice(0, 2000) }))
+      .filter((x) => x.label && x.body)
+      .slice(0, 10),
+  );
+}
+
+function parseMemory(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0).slice(0, 60);
 }
 
-export async function setAssistantMemory(facts: string[]): Promise<void> {
-  const clean = [...new Set(facts.map((f) => f.trim().slice(0, 200)).filter(Boolean))].slice(0, 60);
-  await upsertPref(ASSISTANT_MEMORY, clean);
+export async function getAssistantMemory(): Promise<string[]> {
+  return parseMemory((await loadPrefsMap())[ASSISTANT_MEMORY]);
 }
 
-export async function addAssistantMemory(fact: string): Promise<string[]> {
-  const current = await getAssistantMemory();
-  const next = [...current, fact.trim().slice(0, 200)];
-  await setAssistantMemory(next);
-  return getAssistantMemory();
+export async function changeAssistantMemory(change: (current: string[]) => string[]): Promise<string[]> {
+  const saved = await changePref(ASSISTANT_MEMORY, (raw) =>
+    [...new Set(change(parseMemory(raw)).map((f) => f.trim().slice(0, 200)).filter(Boolean))].slice(0, 60),
+  );
+  return saved ?? [];
 }
 
-export async function getAssistantHistory(): Promise<StoredChatMsg[]> {
-  const map = await loadPrefsMap();
-  const raw = map[ASSISTANT_HISTORY];
+function parseHistory(raw: unknown): StoredChatMsg[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter(
@@ -322,16 +362,23 @@ export async function getAssistantHistory(): Promise<StoredChatMsg[]> {
     .slice(-20);
 }
 
-export async function setAssistantHistory(messages: StoredChatMsg[]): Promise<void> {
+export async function getAssistantHistory(): Promise<StoredChatMsg[]> {
+  return parseHistory((await loadPrefsMap())[ASSISTANT_HISTORY]);
+}
+
+export async function clearAssistantHistory(): Promise<void> {
+  await upsertPref(ASSISTANT_HISTORY, []);
+}
+
+export async function appendAssistantHistory(messages: StoredChatMsg[]): Promise<void> {
   const clean = messages
-    .filter((m) => (m.role === "user" || m.role === "assistant") && m.content.trim().length > 0)
-    .slice(-20)
+    .filter((m) => m.content.trim().length > 0)
     .map((m) => ({
       role: m.role,
       content: m.content.slice(0, 4000),
       ...(m.actions?.length ? { actions: m.actions.slice(0, 10) } : {}),
     }));
-  await upsertPref(ASSISTANT_HISTORY, clean);
+  await changePref(ASSISTANT_HISTORY, (raw) => [...parseHistory(raw), ...clean].slice(-20));
 }
 
 export async function getObsidianVault(): Promise<string> {
@@ -420,9 +467,7 @@ export async function setCachedDailyBriefing(dateKey: string, text: string): Pro
   await upsertPref(DAILY_BRIEFING_CACHE, payload);
 }
 
-export async function getAutomationState(): Promise<AutomationState> {
-  const map = await loadPrefsMap();
-  const raw = map[AUTOMATION_STATE];
+function parseAutomationState(raw: unknown): AutomationState {
   if (!raw || typeof raw !== "object") return {};
   const o = raw as Partial<AutomationState>;
   return {
@@ -434,43 +479,37 @@ export async function getAutomationState(): Promise<AutomationState> {
   };
 }
 
-export async function setAutomationState(state: AutomationState): Promise<void> {
-  const entries = Object.entries(state.followupThreads ?? {}).slice(-100);
-  await upsertPref(AUTOMATION_STATE, {
-    ...(state.lastReplanDate ? { lastReplanDate: state.lastReplanDate } : {}),
-    followupThreads: Object.fromEntries(entries),
+export async function getAutomationState(): Promise<AutomationState> {
+  return parseAutomationState((await loadPrefsMap())[AUTOMATION_STATE]);
+}
+
+// Adds what one run did to what is already recorded. Keeps the 100 most recent follow-ups.
+export async function recordAutomationRun(run: AutomationState): Promise<void> {
+  await changePref(AUTOMATION_STATE, (raw) => {
+    const saved = parseAutomationState(raw);
+    const lastReplanDate = run.lastReplanDate ?? saved.lastReplanDate;
+    const threads = Object.entries({ ...saved.followupThreads, ...run.followupThreads })
+      .sort(([, a], [, b]) => a.localeCompare(b))
+      .slice(-100);
+    return { ...(lastReplanDate ? { lastReplanDate } : {}), followupThreads: Object.fromEntries(threads) };
   });
 }
 
-export async function getAutoReadEmailRules(): Promise<string[]> {
-  const map = await loadPrefsMap();
-  const raw = map[AUTO_READ_EMAILS];
+function parseAutoRead(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return [...new Set(raw.filter((x): x is string => typeof x === "string").map((s) => s.trim().toLowerCase()).filter(Boolean))].slice(0, 30);
 }
 
-export async function setAutoReadEmailRules(rules: string[]): Promise<void> {
-  const clean = [...new Set(rules.map((s) => s.trim().toLowerCase().slice(0, 100)).filter(Boolean))].slice(0, 30);
-  await upsertPref(AUTO_READ_EMAILS, clean);
+export async function getAutoReadEmailRules(): Promise<string[]> {
+  return parseAutoRead((await loadPrefsMap())[AUTO_READ_EMAILS]);
 }
 
-export async function getNewsletterRules(): Promise<string[]> {
-  const map = await loadPrefsMap();
-  const raw = map[NEWSLETTER_RULES];
-  if (!Array.isArray(raw)) return DEFAULT_NEWSLETTER_RULES;
-  const clean = [
-    ...new Set(
-      raw
-        .filter((x): x is string => typeof x === "string")
-        .map((s) => normalizeNewsletterText(s).slice(0, 120))
-        .filter(Boolean),
-    ),
-  ].slice(0, 30);
-  return clean.length > 0 ? clean : DEFAULT_NEWSLETTER_RULES;
+export async function changeAutoReadEmailRules(change: (current: string[]) => string[]): Promise<void> {
+  await changePref(AUTO_READ_EMAILS, (raw) => parseAutoRead(change(parseAutoRead(raw)).map((s) => s.trim().slice(0, 100))));
 }
 
-export async function setNewsletterRules(rules: string[]): Promise<string[]> {
-  const clean = [
+const cleanNewsletterRules = (rules: unknown[]): string[] =>
+  [
     ...new Set(
       rules
         .filter((x): x is string => typeof x === "string")
@@ -478,6 +517,22 @@ export async function setNewsletterRules(rules: string[]): Promise<string[]> {
         .filter(Boolean),
     ),
   ].slice(0, 30);
+
+function parseNewsletterRules(raw: unknown): string[] {
+  const clean = Array.isArray(raw) ? cleanNewsletterRules(raw) : [];
+  return clean.length > 0 ? clean : DEFAULT_NEWSLETTER_RULES;
+}
+
+export async function getNewsletterRules(): Promise<string[]> {
+  return parseNewsletterRules((await loadPrefsMap())[NEWSLETTER_RULES]);
+}
+
+export async function setNewsletterRules(rules: string[]): Promise<string[]> {
+  const clean = cleanNewsletterRules(rules);
   await upsertPref(NEWSLETTER_RULES, clean);
   return clean;
+}
+
+export async function addNewsletterRule(rule: string): Promise<string[]> {
+  return (await changePref(NEWSLETTER_RULES, (raw) => cleanNewsletterRules([...parseNewsletterRules(raw), rule]))) ?? [];
 }

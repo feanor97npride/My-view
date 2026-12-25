@@ -1,4 +1,3 @@
-import { unstable_cache } from "next/cache";
 import { cache } from "react";
 
 // Read-only ClickUp tasks from the lists the owner picked (ids from the workspace hierarchy).
@@ -100,6 +99,7 @@ import { fetchWithTimeout } from "./http";
 import { getUserClickupToken } from "./prefs";
 import { addDaysKey, dayKey } from "./task-dates";
 import { getCurrentUserEmail } from "./user";
+import { cachedForUser, tokenMark } from "./user-cache";
 import { getUserTz } from "./user-tz";
 
 async function fetchLists(query: string, token: string): Promise<RawTask[]> {
@@ -122,23 +122,13 @@ async function fetchLists(query: string, token: string): Promise<RawTask[]> {
   return all.flat();
 }
 
-const cachedOpenRaw = unstable_cache(
-  (scope: string, token: string) => {
-    void scope;
-    return fetchLists("include_closed=false", token);
-  },
-  ["clickup-open-raw"],
-  { revalidate: 60, tags: ["tasks"] },
-);
+const openRaw = (email: string, token: string) =>
+  cachedForUser(email, ["clickup-open-v2", tokenMark(token)], { revalidate: 60, tags: ["tasks"] }, () => fetchLists("include_closed=false", token));
 
-const cachedDoneRaw = unstable_cache(
-  (scope: string, token: string, since: number) => {
-    void scope;
-    return fetchLists(`include_closed=true&date_done_gt=${since}`, token);
-  },
-  ["clickup-done-raw"],
-  { revalidate: 120, tags: ["tasks"] },
-);
+const doneRaw = (email: string, token: string, since: number) =>
+  cachedForUser(email, ["clickup-done-v2", tokenMark(token), String(since)], { revalidate: 120, tags: ["tasks"] }, () =>
+    fetchLists(`include_closed=true&date_done_gt=${since}`, token),
+  );
 
 async function requireClickup(): Promise<{ email: string; token: string }> {
   const [email, token] = await Promise.all([getCurrentUserEmail(), getUserClickupToken()]);
@@ -148,7 +138,7 @@ async function requireClickup(): Promise<{ email: string; token: string }> {
 
 export const openTasks = cache(async (now = new Date()): Promise<Task[]> => {
   const { email, token } = await requireClickup();
-  const [raw, tz] = await Promise.all([cachedOpenRaw(email, token), getUserTz()]);
+  const [raw, tz] = await Promise.all([openRaw(email, token), getUserTz()]);
   return raw
     .filter((t) => !isClosed(t))
     .map((t) => {
@@ -169,26 +159,17 @@ export const openTasks = cache(async (now = new Date()): Promise<Task[]> => {
     .sort((a, b) => (a.due?.getTime() ?? Infinity) - (b.due?.getTime() ?? Infinity));
 });
 
-const cachedUrgentCount = unstable_cache(
-  async (scope: string, token: string, tz: string) => {
-    const raw = await cachedOpenRaw(scope, token);
-    const now = new Date();
-    return raw
-      .filter((t) => !isClosed(t))
-      .filter((t) => {
-        const b = bucketOf(t.due_date ? new Date(Number(t.due_date)) : null, now, tz);
-        return b === "overdue" || b === "today";
-      }).length;
-  },
-  ["urgent-tasks-count"],
-  { revalidate: 60, tags: ["tasks"] },
-);
-
-// Overdue plus due-today tasks, cached for 60 s per user so the menu badge does not hit ClickUp on every page.
+// Overdue plus due-today tasks. Reads the same 60 s cache as the task list, so the menu badge does not hit ClickUp on every page.
 export async function urgentTasksCount(): Promise<number> {
   const [email, token] = await Promise.all([getCurrentUserEmail(), getUserClickupToken()]);
   if (!token) return 0;
-  return cachedUrgentCount(email ?? "", token, await getUserTz());
+  const [raw, tz] = await Promise.all([openRaw(email ?? "", token), getUserTz()]);
+  const now = new Date();
+  return raw.filter((t) => {
+    if (isClosed(t)) return false;
+    const b = bucketOf(t.due_date ? new Date(Number(t.due_date)) : null, now, tz);
+    return b === "overdue" || b === "today";
+  }).length;
 }
 
 // When tasks were completed during the last `days` days.
@@ -197,7 +178,7 @@ export const completedDates = cache(async (days = 14, now = new Date()): Promise
   // Bucket timestamp to the hour so cache keys stay stable across requests within the same hour.
   const hourBucket = Math.floor(now.getTime() / 3_600_000) * 3_600_000;
   const since = hourBucket - days * 86_400_000;
-  return (await cachedDoneRaw(email, token, since))
+  return (await doneRaw(email, token, since))
     .filter((t) => isClosed(t) && t.date_done)
     .map((t) => new Date(Number(t.date_done)));
 });
@@ -276,15 +257,9 @@ export async function updateClickupTask(taskId: string, patch: { status?: string
   if (!res.ok) throw new Error(`ClickUp ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
 
-const cachedStatusesByScope = unstable_cache(
-  (listId: string, token: string) => listStatuses(listId, token),
-  ["list-statuses"],
-  { revalidate: 600 },
-);
-
-// Statuses per list change rarely, so the Hoje screen reads them from a 10-minute cache per token.
+// Statuses per list change rarely, so the Hoje screen reads them from a 10-minute cache.
 export async function cachedListStatuses(listId: string): Promise<ListStatus[]> {
-  const token = await getUserClickupToken();
+  const [email, token] = await Promise.all([getCurrentUserEmail(), getUserClickupToken()]);
   if (!token) return [];
-  return cachedStatusesByScope(listId, token);
+  return cachedForUser(email ?? "", ["list-statuses-v2", tokenMark(token), listId], { revalidate: 600, tags: [] }, () => listStatuses(listId, token));
 }

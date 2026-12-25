@@ -4,7 +4,7 @@ import type { PreparedAction } from "./assistant-tools";
 import { createCalendarEvent } from "./calendar";
 import { closingStatus, createClickupTask, getClickupTask, inScopeList, listStatuses, updateClickupTask } from "./clickup";
 import { createTemplateDraft, markEmailsRead } from "./gmail";
-import { addAssistantMemory, getAssistantMemory, getDefaultClickupList, getQuickNotes, setAssistantMemory, setQuickNotes } from "./prefs";
+import { appendQuickNote, changeAssistantMemory, getDefaultClickupList } from "./prefs";
 import { dueForKey } from "./task-dates";
 
 export async function loadScopedTask(taskId: string) {
@@ -57,18 +57,15 @@ export async function executeAction(action: PreparedAction, token: string): Prom
     case "mark_emails_read":
       await markEmailsRead(token, list("emailIds"));
       return `${list("emailIds").length} e-mail(s) marcado(s) como lido(s)`;
-    case "append_quick_note": {
-      // A failed read must not replace the saved notes with a single line.
-      const cur = (await getQuickNotes()).trim();
-      await setQuickNotes(cur ? `${cur}\n- ${str("note")}` : `- ${str("note")}`);
+    case "append_quick_note":
+      await appendQuickNote(str("note"));
       return "Nota adicionada";
-    }
     case "save_memory":
-      await addAssistantMemory(str("fact"));
+      await changeAssistantMemory((current) => [...current, str("fact")]);
       return `Memória salva: ${str("fact")}`;
     case "delete_memory": {
       const facts = new Set(list("facts"));
-      await setAssistantMemory((await getAssistantMemory()).filter((m) => !facts.has(m)));
+      await changeAssistantMemory((current) => current.filter((m) => !facts.has(m)));
       return "Memória atualizada";
     }
     default:

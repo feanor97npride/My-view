@@ -9,7 +9,7 @@ import {
   slugifyCategory,
   type QueueCategory,
 } from "@/lib/email-rules";
-import { getCustomCategories, getEmailRules, setCustomCategories, setEmailRules } from "@/lib/prefs";
+import { changeCustomCategories, changeEmailRules } from "@/lib/prefs";
 
 const VALID_CHIPS = new Set([
   "chip-violet",
@@ -39,8 +39,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Requisição inválida." }, { status: 400 });
   }
 
-  const current = await getCustomCategories();
-
   if (body.action === "add") {
     const label = String(body.label ?? "").trim().slice(0, 40);
     const id = slugifyCategory(label);
@@ -50,17 +48,18 @@ export async function POST(req: Request) {
     if ((CATEGORIES as readonly string[]).includes(id) || id === "aguardando") {
       return NextResponse.json({ error: "Já existe uma categoria padrão com esse nome." }, { status: 400 });
     }
-    if (current.length >= 25 && !current.some((c) => c.id === id)) {
-      return NextResponse.json({ error: "Limite máximo de 25 categorias personalizadas atingido." }, { status: 400 });
-    }
-
     const chip = VALID_CHIPS.has(String(body.chip ?? "")) ? String(body.chip) : "chip-violet";
     const queue: QueueCategory = (QUEUE_CATEGORIES as readonly string[]).includes(String(body.queue ?? ""))
       ? (body.queue as QueueCategory)
       : "trabalho";
 
-    const next = [...current.filter((c) => c.id !== id), { id, label, queue, chip }];
-    await setCustomCategories(next);
+    const next = await changeCustomCategories((current) => {
+      const others = current.filter((c) => c.id !== id);
+      return others.length >= 25 ? null : [...others, { id, label, queue, chip }];
+    });
+    if (!next) {
+      return NextResponse.json({ error: "Limite máximo de 25 categorias personalizadas atingido." }, { status: 400 });
+    }
 
     let ruleAdded = false;
     const rawMatch = String(body.match ?? "").trim();
@@ -77,12 +76,11 @@ export async function POST(req: Request) {
           },
         );
       }
-      const existingRules = await getEmailRules();
-      const others = existingRules.filter((r) => r.match !== rule.match);
-      if (others.length < MAX_RULES) {
-        await setEmailRules([...others, rule]);
-        ruleAdded = true;
-      }
+      const rules = await changeEmailRules(next.map((c) => c.id), (existing) => {
+        const others = existing.filter((r) => r.match !== rule.match);
+        return others.length < MAX_RULES ? [...others, rule] : null;
+      });
+      ruleAdded = rules !== null;
     }
 
     return NextResponse.json({ ok: true, categories: next, createdId: id, ruleAdded });
@@ -90,8 +88,7 @@ export async function POST(req: Request) {
 
   if (body.action === "delete") {
     const id = String(body.id ?? "").trim().toLowerCase();
-    const next = current.filter((c) => c.id !== id);
-    await setCustomCategories(next);
+    const next = await changeCustomCategories((current) => current.filter((c) => c.id !== id));
     return NextResponse.json({ ok: true, categories: next });
   }
 

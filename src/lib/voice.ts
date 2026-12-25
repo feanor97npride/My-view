@@ -210,8 +210,8 @@ function fetchTtsBlob(chunk: string): Promise<Blob | null> {
               return blob;
             }
           }
-          // 401/400 won't succeed on retry
-          if (res.status === 400 || res.status === 401) return null;
+          // 400/401/429 won't succeed on retry
+          if (res.status === 400 || res.status === 401 || res.status === 429) return null;
         } catch {
           // retry on transient network error
         }

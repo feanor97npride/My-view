@@ -1,17 +1,17 @@
 // Read-only Gmail metadata (sender, subject, date, unread) classified into categories.
 // Bodies are never fetched or stored. The short Gmail snippet is shown in the list but kept in memory only.
 import { neon } from "@neondatabase/serverless";
-import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { ANTHROPIC_MODEL } from "./ai";
 import { BULK_CATEGORIES, CATEGORIES, categorize, isCategory, parseCategory, type Category, type EmailRule } from "./email-rules";
 import { pickAwaiting, type Awaiting, type EmailItem, type ThreadLike } from "./email-view";
-import { countUnreadAction, emailsDb, readEmailStates, saveInInbox, type EmailState } from "./email-state";
+import { countUnreadAction, dropOldEmails, emailsDb, readEmailStates, saveInInbox, type EmailState } from "./email-state";
 import { fetchWithTimeout } from "./http";
 import { logWarn } from "./logger";
 import { buildNewsletterGmailQuery, matchesNewsletter } from "./newsletter";
 import { getEmailRules } from "./prefs";
 import { getCurrentUserEmail } from "./user";
+import { cachedForUser } from "./user-cache";
 
 // Returns a category, or a short error code (stored in classified_by so failures are visible in the database).
 const MAX_BULK_AI = 15;
@@ -392,6 +392,8 @@ async function syncEmailsUncached(token: string, userEmail: string, userRules: E
         classified_by = EXCLUDED.classified_by, user_email = EXCLUDED.user_email, updated_at = now()`;
   }
 
+  await dropOldEmails().catch((err) => logWarn("gmail", "Falha ao apagar e-mails antigos do DB", err));
+
   const counts = await fetchEmailCountsByUser(userEmail);
   return {
     counts,
@@ -400,23 +402,18 @@ async function syncEmailsUncached(token: string, userEmail: string, userRules: E
   };
 }
 
-const cachedSyncEmails = unstable_cache(
-  async (userEmail: string, rulesKey: string, pageKey: string, token: string, userRules: EmailRule[]) => {
-    void rulesKey;
-    return syncEmailsUncached(token, userEmail, userRules, pageKey || undefined);
-  },
-  ["gmail-sync-v2"],
-  { revalidate: 600, tags: ["emails"] },
-);
-
 // shortcut: 20 matching messages per page, with nextPageToken for loading older batches
 export const syncEmails = cache(async (token: string, pageToken?: string) => {
   const [userEmail, userRules] = await Promise.all([
     getCurrentUserEmail().then((e) => e ?? ""),
     getEmailRules().catch(() => [] as EmailRule[]),
   ]);
-  const rulesKey = JSON.stringify(userRules);
-  const raw = await cachedSyncEmails(userEmail, rulesKey, pageToken ?? "", token, userRules);
+  const raw = await cachedForUser(
+    userEmail,
+    ["gmail-sync-v3", pageToken ?? "", JSON.stringify(userRules)],
+    { revalidate: 600, tags: ["emails"] },
+    () => syncEmailsUncached(token, userEmail, userRules, pageToken),
+  );
 
   // Overlay latest unread/category/inbox state from Postgres (0 Gmail quota cost) so actions reflect immediately without busting the Gmail cache.
   const dbMap = await readEmailStates(userEmail, raw.emails.map((e) => e.id)).catch(() => new Map<string, EmailState>());
@@ -449,48 +446,43 @@ type RawNewsletterEmail = {
 
 const NEWSLETTER_META_FIELDS = "id,threadId,internalDate,labelIds,snippet,payload/headers";
 
-const cachedSearchNewsletters = unstable_cache(
-  async (userEmail: string, query: string, token: string): Promise<RawNewsletterEmail[]> => {
-    void userEmail;
-    const list = await gget<{ messages?: { id: string }[] }>(
-      `/messages?q=${encodeURIComponent(query)}&maxResults=40`,
+async function fetchNewsletters(query: string, token: string): Promise<RawNewsletterEmail[]> {
+  const list = await gget<{ messages?: { id: string }[] }>(
+    `/messages?q=${encodeURIComponent(query)}&maxResults=40`,
+    token,
+  );
+  const ids = list.messages ?? [];
+  if (ids.length === 0) return [];
+  const msgs = await mapConcurrent(ids, 3, (m) =>
+    gget<GMsg>(
+      `/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&fields=${encodeURIComponent(NEWSLETTER_META_FIELDS)}`,
       token,
-    );
-    const ids = list.messages ?? [];
-    if (ids.length === 0) return [];
-    const msgs = await mapConcurrent(ids, 3, (m) =>
-      gget<GMsg>(
-        `/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&fields=${encodeURIComponent(NEWSLETTER_META_FIELDS)}`,
-        token,
-      ),
-    );
-    return msgs
-      .map((m) => {
-        const headers = m.payload?.headers ?? [];
-        const h = (n: string) => headers.find((x) => x.name.toLowerCase() === n.toLowerCase())?.value ?? "";
-        const ts = Number(m.internalDate);
-        const receivedAt = Number.isFinite(ts) && ts > 0 ? new Date(ts).toISOString() : new Date().toISOString();
-        return {
-          id: m.id,
-          threadId: m.threadId,
-          sender: h("From"),
-          subject: h("Subject") || "(sem assunto)",
-          snippet: m.snippet ?? "",
-          receivedAt,
-          unread: (m.labelIds ?? []).includes("UNREAD"),
-        };
-      })
-      .sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt));
-  },
-  ["gmail-newsletters-v2"],
-  { revalidate: 300, tags: ["emails"] },
-);
+    ),
+  );
+  return msgs
+    .map((m) => {
+      const headers = m.payload?.headers ?? [];
+      const h = (n: string) => headers.find((x) => x.name.toLowerCase() === n.toLowerCase())?.value ?? "";
+      const ts = Number(m.internalDate);
+      const receivedAt = Number.isFinite(ts) && ts > 0 ? new Date(ts).toISOString() : new Date().toISOString();
+      return {
+        id: m.id,
+        threadId: m.threadId,
+        sender: h("From"),
+        subject: h("Subject") || "(sem assunto)",
+        snippet: m.snippet ?? "",
+        receivedAt,
+        unread: (m.labelIds ?? []).includes("UNREAD"),
+      };
+    })
+    .sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt));
+}
 
 export const searchNewsletterEmails = cache(async (token: string, rules: readonly string[]) => {
   const query = buildNewsletterGmailQuery(rules);
   if (!query) return [];
   const userEmail = (await getCurrentUserEmail()) ?? "";
-  const raw = await cachedSearchNewsletters(userEmail, query, token);
+  const raw = await cachedForUser(userEmail, ["gmail-newsletters-v3", query], { revalidate: 300, tags: ["emails"] }, () => fetchNewsletters(query, token));
   return raw
     .filter((e) => matchesNewsletter(e, rules))
     .map((e) => ({
@@ -517,28 +509,25 @@ export const emailCounts = cache(async (): Promise<Record<string, number>> => {
 // Unread action e-mails from the database only (no Gmail call), cheap enough for the menu badge on every page.
 export const unreadActionCount = cache(async (): Promise<number> => countUnreadAction((await getCurrentUserEmail()) ?? ""));
 
-const cachedAwaitingReply = unstable_cache(
-  async (myEmail: string, minDays: number, dayKey: string, token: string) => {
-    void dayKey;
-    const list = await gget<{ threads?: { id: string }[] }>(
-      `/threads?q=${encodeURIComponent("in:sent newer_than:14d")}&maxResults=10`,
-      token,
-    );
-    const threads = await mapConcurrent(
-      list.threads ?? [],
-      2,
-      (t) => gget<ThreadLike>(`/threads/${t.id}?format=metadata&metadataHeaders=To&metadataHeaders=Subject`, token),
-    );
-    return pickAwaiting(threads, myEmail, new Date(), minDays);
-  },
-  ["gmail-awaiting-reply"],
-  { revalidate: 900, tags: ["emails-awaiting"] },
-);
+async function fetchAwaitingReply(myEmail: string, minDays: number, token: string): Promise<Awaiting[]> {
+  const list = await gget<{ threads?: { id: string }[] }>(
+    `/threads?q=${encodeURIComponent("in:sent newer_than:14d")}&maxResults=10`,
+    token,
+  );
+  const threads = await mapConcurrent(
+    list.threads ?? [],
+    2,
+    (t) => gget<ThreadLike>(`/threads/${t.id}?format=metadata&metadataHeaders=To&metadataHeaders=Subject`, token),
+  );
+  return pickAwaiting(threads, myEmail, new Date(), minDays);
+}
 
 // Conversations where my message is the last one and nobody answered yet (sent mail, last 14 days).
 export const awaitingReply = cache(async (token: string, myEmail: string, minDays: number, now = new Date()): Promise<Awaiting[]> => {
   const dayKey = now.toISOString().slice(0, 10);
-  return cachedAwaitingReply(myEmail, minDays, dayKey, token);
+  return cachedForUser(myEmail, ["gmail-awaiting-reply-v2", String(minDays), dayKey], { revalidate: 900, tags: ["emails-awaiting"] }, () =>
+    fetchAwaitingReply(myEmail, minDays, token),
+  );
 });
 
 // Gmail already changed at this point, so a database failure is only logged.

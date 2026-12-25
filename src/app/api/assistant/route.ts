@@ -13,7 +13,7 @@ import { openTasks } from "@/lib/clickup";
 import { listDriveFiles, readDriveFileText } from "@/lib/drive";
 import { syncEmails } from "@/lib/gmail";
 import { logError } from "@/lib/logger";
-import { getAssistantHistory, getAssistantMemory, getQuickNotes, getSelectedCalendars, setAssistantHistory, setAssistantMemory } from "@/lib/prefs";
+import { getAssistantHistory, getAssistantMemory, getQuickNotes, getSelectedCalendars, appendAssistantHistory, clearAssistantHistory, changeAssistantMemory } from "@/lib/prefs";
 import { assistantQuotaError } from "@/lib/rate-limit";
 import { DEFAULT_TZ, dayKey } from "@/lib/task-dates";
 
@@ -45,7 +45,7 @@ export async function DELETE(req: Request) {
   }
   const url = new URL(req.url);
   if (url.searchParams.get("clear") === "history") {
-    await Promise.all([setAssistantHistory([]), savePending(session.user.email, [])]);
+    await Promise.all([clearAssistantHistory(), savePending(session.user.email, [])]);
     return NextResponse.json({ history: [] });
   }
   const idx = Number(url.searchParams.get("index"));
@@ -53,9 +53,8 @@ export async function DELETE(req: Request) {
   if (!Number.isInteger(idx) || idx < 0 || idx >= current.length) {
     return NextResponse.json({ error: "Índice inválido." }, { status: 400 });
   }
-  const next = current.filter((_, i) => i !== idx);
-  await setAssistantMemory(next);
-  return NextResponse.json({ memory: next });
+  const memory = await changeAssistantMemory((saved) => saved.filter((fact) => fact !== current[idx]));
+  return NextResponse.json({ memory });
 }
 
 export async function POST(req: Request) {
@@ -304,8 +303,8 @@ ${notes.trim() ? notes.slice(0, 600) : "(vazio)"}`;
 
   const fallback = pending ? "Preparei as ações abaixo. Confirme para eu executar." : "Não consegui montar uma resposta. Pode reformular o pedido?";
   const replyText = (result.text || fallback) + (result.incomplete ? "\n\n(Cheguei ao limite desta resposta. Se faltou algo, peça para eu continuar.)" : "");
-  await setAssistantHistory([
-    ...history,
+  await appendAssistantHistory([
+    ...history.slice(-1), // the question; the rest is already saved
     { role: "assistant", content: replyText, ...(actionsDone.length ? { actions: actionsDone } : {}) },
   ]).catch(() => {});
   return NextResponse.json({ reply: replyText, actions: actionsDone, memory: currentMemory, pending: pendingView(pending) });

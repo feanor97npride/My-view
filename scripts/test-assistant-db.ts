@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { neon } from "@neondatabase/serverless";
 import { claimPending, pendingView, readPending, savePending } from "../src/lib/assistant-pending";
-import { assistantDailyLimit, assistantQuotaError, takeQuota } from "../src/lib/rate-limit";
+import { aiQuotaError, assistantQuotaError, dailyLimit, speechQuotaError, takeQuota } from "../src/lib/rate-limit";
 import { ensureCoreSchema } from "../src/lib/schema";
 import { startFakeNeon } from "./pg-fake";
 
@@ -43,8 +43,15 @@ async function main() {
 
   for (let i = 0; i < 10; i++) assert.equal(await assistantQuotaError(ana), null);
   assert.match((await assistantQuotaError(ana))!, /Aguarde um minuto/);
-  assert.equal(assistantDailyLimit("20"), 20);
-  for (const bad of [undefined, "", "abc", "0", "-3"]) assert.equal(assistantDailyLimit(bad), 150);
+  assert.equal(await aiQuotaError(ana), null); // counted apart from the assistant
+  assert.equal(await speechQuotaError(ana), null);
+  process.env.AI_DAILY_LIMIT = "3";
+  assert.equal(await aiQuotaError(ana), null);
+  assert.equal(await aiQuotaError(ana), null);
+  assert.match((await aiQuotaError(ana))!, /Limite de 3 solicitações à IA em 24 horas/);
+  assert.equal(await aiQuotaError("bia@x.com"), null);
+  assert.equal(dailyLimit("20", 150), 20);
+  for (const bad of [undefined, "", "abc", "0", "-3"]) assert.equal(dailyLimit(bad, 150), 150);
 
   // Database down: the assistant keeps working
   state.failOn = /./;
