@@ -21,8 +21,9 @@ import { getCurrentUserAccess } from "@/lib/access";
 import { can } from "@/lib/access-policy";
 import { busyHours, timeline } from "@/lib/calendar";
 import { cachedListStatuses, openTasks } from "@/lib/clickup";
-import { staticAlerts, summarize } from "@/lib/day-summary";
+import { billsText, staticAlerts, summarize } from "@/lib/day-summary";
 import { listOpenBills } from "@/lib/finance";
+import { formatCurrencyBRL } from "@/lib/finance-model";
 import { gmailThreadUrl, shortDate } from "@/lib/email-view";
 import { originsByTask } from "@/lib/links";
 import { awaitingReply, searchNewsletterEmails, syncEmails } from "@/lib/gmail";
@@ -141,17 +142,19 @@ export default async function Home() {
     nextEventTime: nextEvent ? fmt(nextEvent.start) : null,
     ...counts,
   });
-  const alerts = staticAlerts({ ...counts, oldestOverdueDays, awaitingDays });
+  const todayKey = dayKey(now, tz);
+  // null = no access or the database failed; the card says which.
+  const canFinance = can(access, "finance");
+  const bills = canFinance && email ? await listOpenBills(email.trim().toLowerCase(), todayKey).catch(() => null) : null;
+  const billsSoon = bills ? [...bills.overdue, ...bills.upcoming.filter((t) => t.date <= addDaysKey(todayKey, 3))] : [];
+  const billCounts = { overdue: bills?.overdue.length ?? 0, soon: billsSoon.length - (bills?.overdue.length ?? 0) };
+  const alerts = staticAlerts({ ...counts, oldestOverdueDays, awaitingDays, bills: billCounts });
   const timed = (today?.events ?? [])
     .filter((e) => !e.allDay && e.end > now)
     .map((e) => ({ id: e.id, title: e.title, start: e.start.toISOString(), end: e.end.toISOString() }));
 
 
   // Replan proposal and day plan. Both only use what is already loaded above.
-  const todayKey = dayKey(now, tz);
-  // null = no access or the database failed; the card says which.
-  const canFinance = can(access, "finance");
-  const bills = canFinance && email ? await listOpenBills(email.trim().toLowerCase(), todayKey).catch(() => null) : null;
   const cachedBriefing = await getCachedDailyBriefing(todayKey).catch(() => null);
   const loadByDay: Record<string, number> = {};
   const overdueTasks = Array.isArray(tasks) ? tasks.filter((t) => t.bucket === "overdue") : [];
@@ -176,7 +179,6 @@ export default async function Home() {
       candidates.push({ id: `task-${t.id}`, kind: "task", title: t.title, minutes: planPrefs.taskMin, score: scoreTask(t.bucket, days, t.priority), url: t.url });
     }
   }
-  const billsSoon = bills ? [...bills.overdue, ...bills.upcoming.filter((t) => t.date <= addDaysKey(todayKey, 3))] : [];
   if (billsSoon.length > 0) {
     candidates.push({ id: "bills", kind: "finance", title: `Pagar ${billsSoon.length} ${billsSoon.length === 1 ? "conta" : "contas"} do Financeiro`, minutes: 20, score: 95 });
   }
@@ -250,6 +252,9 @@ export default async function Home() {
       : "Nenhuma tarefa pendente para hoje.",
     actions.length > 0
       ? `E ${actions.length} ${actions.length === 1 ? "e-mail de ação" : "e-mails de ação"} por ler.`
+      : "",
+    billsSoon.length > 0
+      ? `No Financeiro, ${billsText(billCounts)}, no total de ${formatCurrencyBRL(billsSoon.reduce((s, b) => s + b.amountCents, 0))}.`
       : "",
   ];
   const voiceScript = voiceParts.filter(Boolean).join(" ");

@@ -47,6 +47,16 @@ async function quotaError(email: string, name: string, what: string, perMinute: 
 export const assistantQuotaError = (email: string) =>
   quotaError(email, "assistant", "mensagens", 10, dailyLimit(process.env.ASSISTANT_DAILY_LIMIT, 150));
 
+// Automatic classification of new e-mails. Counted one by one; over the limit the e-mail waits for a later load.
+export async function takeClassifyQuota(email: string): Promise<boolean> {
+  try {
+    return await takeQuota(email, "classify_day", dailyLimit(process.env.CLASSIFY_DAILY_LIMIT, 500), 24 * 60 * 60_000);
+  } catch (err) {
+    logError("classify", "Falha ao verificar o limite de uso", err);
+    return true;
+  }
+}
+
 // Drafts, summaries and the daily briefing share one count.
 export const aiQuotaError = (email: string) =>
   quotaError(email, "ai", "solicitações à IA", 20, dailyLimit(process.env.AI_DAILY_LIMIT, 200));
