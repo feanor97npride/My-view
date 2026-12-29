@@ -10,6 +10,7 @@ import { fetchWithTimeout } from "./http";
 import { logWarn } from "./logger";
 import { buildNewsletterGmailQuery, matchesNewsletter } from "./newsletter";
 import { getEmailRules } from "./prefs";
+import { takeClassifyQuota } from "./rate-limit";
 import { getCurrentUserEmail } from "./user";
 import { cachedForUser } from "./user-cache";
 
@@ -340,7 +341,8 @@ async function syncEmailsUncached(token: string, userEmail: string, userRules: E
   for (let i = 0; i < pendingAi.length; i += 3) {
     await Promise.all(
       pendingAi.slice(i, i + 3).map(async (d) => {
-        const ai = await classifyWithAI(d.sender, d.subject, d.needsAi!.allowed);
+        // "quota" is recorded as a fallback, so these are classified again once the limit renews.
+        const ai = (await takeClassifyQuota(userEmail)) ? await classifyWithAI(d.sender, d.subject, d.needsAi!.allowed) : "quota";
         if (isCategory(ai)) {
           d.category = ai;
           d.by = d.needsAi!.isBulk ? "ai:bulk" : "ai";

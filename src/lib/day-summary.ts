@@ -44,6 +44,19 @@ export function summarize(i: SummaryInput): string {
   return parts.join(" ");
 }
 
+// Expenses of the Financeiro that are late or due within three days.
+export type BillCounts = { overdue: number; soon: number };
+
+export function billsText({ overdue, soon }: BillCounts): string {
+  const parts: string[] = [];
+  if (overdue) parts.push(plural(overdue, "conta atrasada", "contas atrasadas"));
+  if (soon) {
+    const what = overdue ? String(soon) : plural(soon, "conta", "contas");
+    parts.push(`${what} ${soon === 1 ? "vence" : "vencem"} em até 3 dias`);
+  }
+  return parts.join(", ");
+}
+
 export type Alert = { id: string; tone: "red" | "amber" | "violet"; label: string; text: string; href: string };
 
 // Only what exists: nothing is returned for a zero or an unknown (null) count.
@@ -54,6 +67,7 @@ export function staticAlerts(i: {
   actionEmails: number | null;
   awaiting?: number | null;
   awaitingDays?: number; // deadline in days, as chosen in Configurações
+  bills?: BillCounts | null;
 }): Alert[] {
   const out: Alert[] = [];
   if (i.overdue) {
@@ -69,6 +83,9 @@ export function staticAlerts(i: {
   }
   if (i.dueToday) {
     out.push({ id: "today", tone: "amber", label: "Hoje", text: `${plural(i.dueToday, "tarefa vence", "tarefas vencem")} hoje`, href: "/semana" });
+  }
+  if (i.bills && (i.bills.overdue || i.bills.soon)) {
+    out.push({ id: "bills", tone: i.bills.overdue ? "red" : "amber", label: "Contas", text: billsText(i.bills), href: "/financeiro" });
   }
   if (i.actionEmails) {
     out.push({

@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const space = Space_Grotesk({ variable: "--font-space", subsets: ["latin"] });
-const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"], weight: ["500", "600"] });
+// The files live in the repository: building must not depend on downloading them from Google.
+const inter = localFont({ src: "./fonts/inter.woff2", variable: "--font-inter", weight: "100 900" });
+const space = localFont({ src: "./fonts/space-grotesk.woff2", variable: "--font-space", weight: "300 700" });
+const mono = localFont({ src: "./fonts/jetbrains-mono.woff2", variable: "--font-mono", weight: "500 600" });
 
 export const viewport: Viewport = {
   width: "device-width",

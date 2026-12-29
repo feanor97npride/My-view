@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { neon } from "@neondatabase/serverless";
 import { claimPending, pendingView, readPending, savePending } from "../src/lib/assistant-pending";
-import { aiQuotaError, assistantQuotaError, dailyLimit, speechQuotaError, takeQuota } from "../src/lib/rate-limit";
+import { aiQuotaError, assistantQuotaError, dailyLimit, speechQuotaError, takeClassifyQuota, takeQuota } from "../src/lib/rate-limit";
 import { ensureCoreSchema } from "../src/lib/schema";
 import { startFakeNeon } from "./pg-fake";
 
@@ -40,6 +40,12 @@ async function main() {
   assert.equal(await takeQuota("bia@x.com", "t", 5, 60_000, now), true);
   assert.equal(await takeQuota(ana, "t", 5, 60_000, now + 59_000), false);
   assert.equal(await takeQuota(ana, "t", 5, 60_000, now + 60_000), true);
+
+  // E-mail classification has its own daily count, per account
+  process.env.CLASSIFY_DAILY_LIMIT = "2";
+  assert.deepEqual([await takeClassifyQuota(ana), await takeClassifyQuota(ana), await takeClassifyQuota(ana)], [true, true, false]);
+  assert.equal(await takeClassifyQuota("bia@x.com"), true);
+  delete process.env.CLASSIFY_DAILY_LIMIT;
 
   for (let i = 0; i < 10; i++) assert.equal(await assistantQuotaError(ana), null);
   assert.match((await assistantQuotaError(ana))!, /Aguarde um minuto/);

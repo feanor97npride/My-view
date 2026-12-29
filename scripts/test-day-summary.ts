@@ -1,6 +1,6 @@
 // Run: node --experimental-strip-types --no-warnings scripts/test-day-summary.ts
 import assert from "node:assert/strict";
-import { meetingStatus, normalizeWindow, staticAlerts, summarize } from "../src/lib/day-summary.ts";
+import { billsText, meetingStatus, normalizeWindow, staticAlerts, summarize } from "../src/lib/day-summary.ts";
 
 // summarize
 assert.equal(
@@ -69,6 +69,17 @@ assert.equal(
   staticAlerts({ overdue: 0, oldestOverdueDays: 0, dueToday: 0, actionEmails: 0, awaiting: 2, awaitingDays: 5 })[0].text,
   "2 conversas aguardando resposta há 5+ dias",
 );
+
+// Bills: late ones are red; nothing is shown without any
+const noBills = { overdue: 0, oldestOverdueDays: 0, dueToday: 0, actionEmails: 0 };
+assert.deepEqual(staticAlerts({ ...noBills, bills: { overdue: 0, soon: 0 } }), []);
+assert.deepEqual(staticAlerts({ ...noBills, bills: null }), []);
+assert.deepEqual(staticAlerts({ ...noBills, bills: { overdue: 1, soon: 2 } }), [
+  { id: "bills", tone: "red", label: "Contas", text: "1 conta atrasada, 2 vencem em até 3 dias", href: "/financeiro" },
+]);
+assert.equal(billsText({ overdue: 0, soon: 1 }), "1 conta vence em até 3 dias");
+assert.equal(billsText({ overdue: 2, soon: 0 }), "2 contas atrasadas");
+assert.equal(staticAlerts({ ...noBills, bills: { overdue: 0, soon: 1 } })[0].tone, "amber");
 
 // normalizeWindow
 assert.equal(normalizeWindow(15), 15);
