@@ -32,16 +32,17 @@ async function neon(body) {
 
 // --- Gmail ---
 const hoursAgo = (h) => String(Date.now() - h * 3_600_000);
+const soon = new Date(Date.now() + 5 * 86_400_000).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }).slice(0, 5);
 const MAIL = [
   { id: "a1", from: "Ana Lima <ana@cliente.com>", subject: "Aprovar proposta comercial", hours: 3 },
   { id: "a2", from: "Bruno <bruno@cliente.com>", subject: "Urgente: contrato pendente", hours: 26 },
-  { id: "f1", from: "Banco X <cobranca@banco.com>", subject: "Fatura do cartão", hours: 30 },
+  { id: "f1", from: "Banco X <cobranca@banco.com>", subject: "Fatura do cartão", hours: 30, snippet: `Total R$ 1.234,56 vence ${soon}. Boleto anexo.` },
   { id: "n1", from: "Jornal <news@jornal.com>", subject: "Edição de hoje", hours: 5, bulk: true },
 ];
 const message = (m) => ({
   id: m.id,
   threadId: `t${m.id}`,
-  snippet: "Trecho de exemplo",
+  snippet: m.snippet ?? "Trecho de exemplo",
   internalDate: hoursAgo(m.hours),
   labelIds: ["INBOX", "UNREAD"],
   payload: {

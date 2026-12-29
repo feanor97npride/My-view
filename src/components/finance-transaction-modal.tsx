@@ -20,9 +20,21 @@ export default function FinanceTransactionModal({
   onClose,
   onUpdated,
   onCreated,
+  notice,
 }: {
   editingTx: FinanceTransaction | null;
-  defaults: { type: FinanceType; scope: FinanceScope; date: string };
+  // Besides type, scope and date, the rest only pre-fills a new entry.
+  defaults: {
+    type: FinanceType;
+    scope: FinanceScope;
+    date: string;
+    title?: string;
+    amount?: string;
+    category?: string;
+    status?: FinanceStatus;
+    paymentMethod?: PaymentMethod;
+  };
+  notice?: React.ReactNode;
   onClose: () => void;
   onUpdated: (tx: FinanceTransaction) => void;
   onCreated: (created: FinanceTransaction[], date: string, message: string) => Promise<void>;
@@ -30,14 +42,14 @@ export default function FinanceTransactionModal({
   const [mType, setMType] = useState<FinanceType>(defaults.type);
   const [mScope, setMScope] = useState<FinanceScope>(defaults.scope);
   const [mRecurring, setMRecurring] = useState(editingTx?.isRecurring ?? false);
-  const [mTitle, setMTitle] = useState(editingTx?.title ?? "");
-  const [mAmount, setMAmount] = useState(editingTx ? (editingTx.amountCents / 100).toFixed(2).replace(".", ",") : "");
+  const [mTitle, setMTitle] = useState(editingTx?.title ?? defaults.title ?? "");
+  const [mAmount, setMAmount] = useState(editingTx ? (editingTx.amountCents / 100).toFixed(2).replace(".", ",") : (defaults.amount ?? ""));
   const [mCategory, setMCategory] = useState(
-    editingTx?.category ?? (defaults.type === "income" ? (defaults.scope === "pj" ? "freelance" : "salario") : "alimentacao"),
+    editingTx?.category ?? defaults.category ?? (defaults.type === "income" ? (defaults.scope === "pj" ? "freelance" : "salario") : "alimentacao"),
   );
   const [mDate, setMDate] = useState(defaults.date);
-  const [mStatus, setMStatus] = useState<FinanceStatus>(editingTx?.status ?? "paid");
-  const [mMethod, setMMethod] = useState<PaymentMethod>(editingTx?.paymentMethod ?? "pix");
+  const [mStatus, setMStatus] = useState<FinanceStatus>(editingTx?.status ?? defaults.status ?? "paid");
+  const [mMethod, setMMethod] = useState<PaymentMethod>(editingTx?.paymentMethod ?? defaults.paymentMethod ?? "pix");
   const [mNotes, setMNotes] = useState(editingTx?.notes ?? "");
   const [mRepeat, setMRepeat] = useState(1);
   const [mOpenEnded, setMOpenEnded] = useState(true);
@@ -146,6 +158,7 @@ export default function FinanceTransactionModal({
         </div>
 
         <form onSubmit={handleModalSubmit} className="flex flex-col gap-3.5">
+          {notice}
           {/* Type toggle */}
           <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-bg p-1">
             <button

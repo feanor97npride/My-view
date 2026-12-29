@@ -1,6 +1,6 @@
 // Pure logic for the e-mail triage screen (testable in plain Node).
 // Phase 1 is read-only: an e-mail counts as "triado" once it has been read, because nothing can be archived from here yet.
-import { DEFAULT_TZ, dayKey } from "./task-dates";
+import { DEFAULT_TZ, addDaysKey, dayKey, isDayKey } from "./task-dates";
 
 
 export const FILAS = ["acao", "financeiro", "agendamento", "trabalho", "aguardando", "pessoal", "informativo"] as const;
@@ -65,19 +65,42 @@ export function extractFinance(text: string): { valor?: string; vencimento?: str
   };
 }
 
-export function financeDueDays(vencimento: string | undefined, now: Date, tz = DEFAULT_TZ): number | null {
+// The day ("YYYY-MM-DD") meant by the text found by extractFinance. "hoje" and "amanhã" count from `base`;
+// without a year, the one that puts the date within six months of it ("05/01" read in December is next year).
+export function dueDateKey(vencimento: string | undefined, base: Date, tz = DEFAULT_TZ): string | null {
   if (!vencimento) return null;
-  if (vencimento === "hoje") return 0;
-  if (vencimento.startsWith("amanh")) return 1;
+  const from = dayKey(base, tz);
+  if (vencimento === "hoje") return from;
+  if (vencimento.startsWith("amanh")) return addDaysKey(from, 1);
   const m = vencimento.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
   if (!m) return null;
-  const [todayYear, todayMonth, todayDay] = dayKey(now, tz).split("-").map(Number);
-  const day = Number(m[1]);
-  const month = Number(m[2]) - 1;
-  const year = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : todayYear;
-  const target = Date.UTC(year, month, day);
-  const today = Date.UTC(todayYear, todayMonth - 1, todayDay);
-  return Math.round((target - today) / 86_400_000);
+  const key = (year: number) => `${year}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  let year = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : Number(from.slice(0, 4));
+  if (!m[3]) {
+    if (key(year) < addDaysKey(from, -183)) year++;
+    else if (key(year) > addDaysKey(from, 183)) year--;
+  }
+  return isDayKey(key(year)) ? key(year) : null;
+}
+
+export function financeDueDays(vencimento: string | undefined, now: Date, tz = DEFAULT_TZ): number | null {
+  const due = dueDateKey(vencimento, now, tz);
+  return due === null ? null : Math.round((Date.parse(due) - Date.parse(dayKey(now, tz))) / 86_400_000);
+}
+
+// What a billing e-mail says about the bill, to fill in the form. Missing pieces stay empty for the user.
+export function billDraft(
+  item: { sender: string; subject: string; snippet: string; receivedAt: string },
+  tz = DEFAULT_TZ,
+): { title: string; amount: string; date: string; boleto: boolean } {
+  const text = `${item.subject} ${item.snippet}`;
+  const { valor, vencimento } = extractFinance(text);
+  return {
+    title: `${senderInfo(item.sender).nome}: ${item.subject}`.slice(0, 120),
+    amount: valor ? valor.replace(/^R\$\s*/, "").replace(/\./g, "") : "",
+    date: dueDateKey(vencimento, new Date(item.receivedAt), tz) ?? "",
+    boleto: /boleto/i.test(text),
+  };
 }
 
 // Lower comes first: urgent Financeiro (<= 3 days) -> Ação -> Financeiro -> Agendamento -> Trabalho -> Pessoal.
