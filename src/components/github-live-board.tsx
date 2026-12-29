@@ -5,8 +5,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { BentoCard } from "@/components/ui";
 import type { GithubRepoView } from "@/lib/github";
 
-function relTime(iso: string): string {
-  const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+// "Now" is when the data was read and the time zone is explicit, so server and browser write the same text.
+function relTime(iso: string, readAt: string): string {
+  const diffSec = Math.max(0, Math.floor((Date.parse(readAt) - Date.parse(iso)) / 1000));
   if (diffSec < 60) return "agora";
   const min = Math.floor(diffSec / 60);
   if (min < 60) return `há ${min} min`;
@@ -33,11 +34,13 @@ export default function GithubLiveBoard({
   initialRepos,
   initialFetchedAt,
   initialError,
+  timeZone,
 }: {
   initialConfigured: boolean;
   initialRepos: GithubRepoView[];
   initialFetchedAt: string;
   initialError?: string;
+  timeZone: string;
 }) {
   const [configured, setConfigured] = useState(initialConfigured);
   const [repos, setRepos] = useState<GithubRepoView[]>(initialRepos);
@@ -179,7 +182,7 @@ export default function GithubLiveBoard({
       )}
 
       <p className="m-0 text-xs text-mute">
-        Última atualização: {new Date(fetchedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+        Última atualização: {new Date(fetchedAt).toLocaleTimeString("pt-BR", { timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit" })}
       </p>
 
       {/* Grade de repositórios */}
@@ -227,7 +230,7 @@ export default function GithubLiveBoard({
                     >
                       <div className="flex items-center justify-between gap-2 text-[11px] text-mute">
                         <span className="font-mono font-semibold text-primary">{r.lastCommit.sha}</span>
-                        <span>{relTime(r.lastCommit.date)}</span>
+                        <span>{relTime(r.lastCommit.date, fetchedAt)}</span>
                       </div>
                       <div className="mt-0.5 truncate font-medium">{r.lastCommit.message}</div>
                     </a>

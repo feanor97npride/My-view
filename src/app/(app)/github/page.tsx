@@ -1,12 +1,13 @@
 import GithubLiveBoard from "@/components/github-live-board";
 import { canOpenPage } from "@/lib/api-guard";
 import { fetchGithubLiveRepos } from "@/lib/github";
+import { getUserTz } from "@/lib/user-tz";
 
 export const metadata = { title: "GitHub Live" };
 
 export default async function GithubPage() {
   if (!(await canOpenPage("/github"))) return null;
-  const data = await fetchGithubLiveRepos();
+  const [data, timeZone] = await Promise.all([fetchGithubLiveRepos(), getUserTz()]);
 
   return (
     <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 p-4 md:px-8 md:py-8 xl:px-10">
@@ -21,6 +22,7 @@ export default async function GithubPage() {
         initialRepos={data.repos}
         initialFetchedAt={data.fetchedAt}
         initialError={data.error}
+        timeZone={timeZone}
       />
     </main>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import FinanceAnalytics from "@/components/finance-analytics";
 import FinanceDeleteDialog from "@/components/finance-delete-dialog";
 import FinanceHero from "@/components/finance-hero";
@@ -62,6 +62,17 @@ export default function FinanceBoard({
       setToast((cur) => (cur === msg ? null : cur));
     }, 3200);
   }
+
+  // A refresh of the page (after the assistant adds something) brings new data: reload the month on screen.
+  const serverData = useRef(initialTransactions);
+  useEffect(() => {
+    if (serverData.current === initialTransactions) return;
+    serverData.current = initialTransactions;
+    void fetch(`/api/finance/transactions?month=${encodeURIComponent(month)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<{ transactions: FinanceTransaction[] }>) : null))
+      .then((data) => data && setTransactions(data.transactions))
+      .catch(() => {});
+  }, [initialTransactions, month]);
 
   async function fetchMonth(targetMonth: string) {
     setLoadingMonth(true);

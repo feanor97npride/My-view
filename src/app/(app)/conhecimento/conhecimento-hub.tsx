@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_TZ } from "@/lib/task-dates";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AnimatedNumber, Reveal, SpotlightCard } from "@/components/mva-motion";
@@ -115,7 +116,7 @@ export default function ConhecimentoHub({
     if (!atualizadoEm) return null;
     const dt = new Date(atualizadoEm);
     if (Number.isNaN(dt.getTime())) return null;
-    return dt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+    return dt.toLocaleDateString("pt-BR", { timeZone: DEFAULT_TZ, day: "2-digit", month: "2-digit", year: "numeric" });
   }, [atualizadoEm]);
 
   return (

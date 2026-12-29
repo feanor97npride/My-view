@@ -21,7 +21,7 @@ const toolReply = (id: string, name = "create_clickup_task"): ModelReply => ({ s
 async function main() {
   // Only reading and the user's own notes run without asking
   const direct = TOOLS.map((t) => t.name).filter((n) => !needsConfirmation(n, false));
-  assert.deepEqual(direct.sort(), ["append_quick_note", "read_google_drive_file", "save_memory", "search_google_drive", "search_personal_history"]);
+  assert.deepEqual(direct.sort(), ["append_quick_note", "query_finances", "read_google_drive_file", "save_memory", "search_google_drive", "search_personal_history"]);
   // After reading third-party text, not even memory and notes
   assert.equal(needsConfirmation("save_memory", true), true);
   assert.equal(needsConfirmation("append_quick_note", true), true);
@@ -56,6 +56,18 @@ async function main() {
   assert.deepEqual((await prepare("delete_memory", { match: "manhãs" })).input.facts, ["Prefere manhãs"]);
   await assert.rejects(prepare("delete_memory", { match: "" })); // used to match, and erase, everything
   await assert.rejects(prepare("ferramenta_nova", {}), /desconhecida/);
+
+  // Finance entries: amount and date are checked, and the card shows exactly what will be saved
+  const tx = await prepare("add_finance_transaction", { type: "expense", title: "Mercado", amount: 89.9, category: "alimentacao" });
+  assert.match(tx.label, /^Lançar despesa "Mercado" de R\$\s89,90 em 23\/12\/2026$/);
+  assert.equal(tx.details, "Categoria: Alimentação · PF · Pix · paga");
+  assert.deepEqual([tx.input.amountCents, tx.input.date, tx.input.status], ["8990", "2026-12-23", "paid"]);
+  const later = await prepare("add_finance_transaction", { type: "income", title: "Nota", amount: "1.250,50", category: "alimentacao", date: "2026-12-30", scope: "pj" });
+  assert.deepEqual([later.input.amountCents, later.input.category, later.input.status, later.input.scope], ["125050", "outros_receita", "pending", "pj"]);
+  for (const bad of [{ title: "x" }, { title: "x", amount: -1 }, { amount: 5 }, { title: "x", amount: 5, date: "2026-02-30" }]) {
+    await assert.rejects(prepare("add_finance_transaction", bad));
+  }
+  assert.equal(needsConfirmation("add_finance_transaction", false), true);
 
   // Loop: results go back paired with their request, errors included
   let seen: LoopMessage[] = [];

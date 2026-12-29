@@ -1,4 +1,4 @@
-import { DEFAULT_TZ, dayKey } from "./task-dates";
+import { DEFAULT_TZ, addDaysKey, dayKey } from "./task-dates";
 
 export type FinanceType = "income" | "expense";
 export type FinanceStatus = "paid" | "pending";
@@ -386,4 +386,47 @@ export function buildCsvExport(transactions: FinanceTransaction[]): string {
     lines.push(row.join(";"));
   }
   return "\uFEFF" + lines.join("\n");
+}
+
+const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+export type FinanceQuery = { type?: FinanceType; category?: string; text?: string };
+
+// Answers "how much did I spend on X?": the matching transactions and their totals.
+export function queryTransactions(transactions: FinanceTransaction[], q: FinanceQuery) {
+  const terms = plain(q.text ?? "").split(/\s+/).filter(Boolean);
+  const found = transactions.filter((t) => {
+    if (q.type && t.type !== q.type) return false;
+    if (q.category && t.category !== q.category) return false;
+    const hay = plain(`${t.title} ${t.notes} ${getCategoryMeta(t.category, t.type).label}`);
+    return terms.every((term) => hay.includes(term));
+  });
+  const sum = (list: FinanceTransaction[]) => list.reduce((s, t) => s + t.amountCents, 0);
+  const expenses = found.filter((t) => t.type === "expense");
+  const byCategory = [...new Set(expenses.map((t) => t.category))]
+    .map((c) => ({ category: getCategoryMeta(c, "expense").label, cents: sum(expenses.filter((t) => t.category === c)) }))
+    .sort((a, b) => b.cents - a.cents);
+  return {
+    count: found.length,
+    expenseCents: sum(expenses),
+    pendingExpenseCents: sum(expenses.filter((t) => t.status === "pending")),
+    incomeCents: sum(found.filter((t) => t.type === "income")),
+    byCategory,
+    found,
+  };
+}
+
+export type Bills = { overdue: FinanceTransaction[]; upcoming: FinanceTransaction[]; totalCents: number };
+
+// Expenses still to pay: late ones and those due in the next `days` days, oldest first.
+export function pickBills(transactions: FinanceTransaction[], todayKey: string, days = 7): Bills {
+  const limit = addDaysKey(todayKey, days);
+  const open = transactions
+    .filter((t) => t.type === "expense" && t.status === "pending" && t.date <= limit)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    overdue: open.filter((t) => t.date < todayKey),
+    upcoming: open.filter((t) => t.date >= todayKey),
+    totalCents: open.reduce((s, t) => s + t.amountCents, 0),
+  };
 }

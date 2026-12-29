@@ -5,6 +5,7 @@ import DailyBriefing from "@/components/daily-briefing";
 import DayPlan from "@/components/day-plan";
 import DayRing from "@/components/day-ring";
 import HomeActionEmails from "@/components/home-action-emails";
+import HomeBills from "@/components/home-bills";
 import HomeQuickBar from "@/components/home-quick-bar";
 import LiveMeeting from "@/components/live-meeting";
 import NewsletterPlayer from "@/components/newsletter-player";
@@ -21,6 +22,7 @@ import { can } from "@/lib/access-policy";
 import { busyHours, timeline } from "@/lib/calendar";
 import { cachedListStatuses, openTasks } from "@/lib/clickup";
 import { staticAlerts, summarize } from "@/lib/day-summary";
+import { listOpenBills } from "@/lib/finance";
 import { gmailThreadUrl, shortDate } from "@/lib/email-view";
 import { originsByTask } from "@/lib/links";
 import { awaitingReply, searchNewsletterEmails, syncEmails } from "@/lib/gmail";
@@ -40,7 +42,7 @@ import {
   getQuickNotes,
   getSelectedCalendars,
 } from "@/lib/prefs";
-import { DEFAULT_PLAN, DEFAULT_TZ, dayKey, freeBlocks, planOverdue, scoreTask, suggestPlan, zonedMs, type Candidate } from "@/lib/task-dates";
+import { DEFAULT_PLAN, DEFAULT_TZ, addDaysKey, dayKey, freeBlocks, planOverdue, scoreTask, suggestPlan, zonedMs, type Candidate } from "@/lib/task-dates";
 import { extractFinance, filaOf, financeDueDays } from "@/lib/triage";
 
 export const metadata = { title: "MY-VIEW" };
@@ -147,6 +149,9 @@ export default async function Home() {
 
   // Replan proposal and day plan. Both only use what is already loaded above.
   const todayKey = dayKey(now, tz);
+  // null = no access or the database failed; the card says which.
+  const canFinance = can(access, "finance");
+  const bills = canFinance && email ? await listOpenBills(email.trim().toLowerCase(), todayKey).catch(() => null) : null;
   const cachedBriefing = await getCachedDailyBriefing(todayKey).catch(() => null);
   const loadByDay: Record<string, number> = {};
   const overdueTasks = Array.isArray(tasks) ? tasks.filter((t) => t.bucket === "overdue") : [];
@@ -171,6 +176,10 @@ export default async function Home() {
       candidates.push({ id: `task-${t.id}`, kind: "task", title: t.title, minutes: planPrefs.taskMin, score: scoreTask(t.bucket, days, t.priority), url: t.url });
     }
   }
+  const billsSoon = bills ? [...bills.overdue, ...bills.upcoming.filter((t) => t.date <= addDaysKey(todayKey, 3))] : [];
+  if (billsSoon.length > 0) {
+    candidates.push({ id: "bills", kind: "finance", title: `Pagar ${billsSoon.length} ${billsSoon.length === 1 ? "conta" : "contas"} do Financeiro`, minutes: 20, score: 95 });
+  }
   if (mailOk) {
     const dueSoon = mail.emails.filter((e) => {
       if (e.category !== "financeiro" || e.inInbox === false) return false;
@@ -178,7 +187,7 @@ export default async function Home() {
       return d !== null && d <= 3;
     }).length;
     if (dueSoon > 0) {
-      candidates.push({ id: "finance", kind: "finance", title: `Financeiro: ${dueSoon} ${dueSoon === 1 ? "vence" : "vencem"} em até 3 dias`, minutes: 20, score: 90 });
+      candidates.push({ id: "finance", kind: "finance", title: `E-mails do financeiro: ${dueSoon} ${dueSoon === 1 ? "vence" : "vencem"} em até 3 dias`, minutes: 20, score: 90 });
     }
     if (actions.length > 0) {
       candidates.push({ id: "mail-actions", kind: "email", title: `Triar ${actions.length} e-mail${actions.length === 1 ? "" : "s"} de ação`, minutes: 15, score: 60 });
@@ -212,7 +221,7 @@ export default async function Home() {
     endIso: new Date(i.endMs).toISOString(),
     label: `${hm(i.startMs)}–${hm(i.endMs)}`,
     url: i.url,
-    href: i.kind === "email" ? "/emails?categoria=acao&naolidos=1" : i.kind === "finance" ? "/emails?categoria=financeiro" : undefined,
+    href: i.kind === "email" ? "/emails?categoria=acao&naolidos=1" : i.id === "bills" ? "/financeiro" : i.kind === "finance" ? "/emails?categoria=financeiro" : undefined,
   }));
 
   const state = (e: { allDay: boolean; start: Date; end: Date }) =>
@@ -388,6 +397,7 @@ export default async function Home() {
             note={planNote}
             freeLabel={`${freeMin >= 60 ? `${Math.floor(freeMin / 60)}h${freeMin % 60 ? ` ${freeMin % 60}min` : ""}` : `${freeMin} min`} livres no expediente (${planPrefs.start}–${planPrefs.end})`}
           />
+          {canFinance && <HomeBills bills={bills} todayKey={todayKey} />}
           <QuickNotes initialText={quickNotes} />
         </div>
       </div>
