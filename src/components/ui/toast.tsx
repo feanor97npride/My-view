@@ -1,5 +1,7 @@
 "use client";
 
+import { createPortal } from "react-dom";
+
 export type ToastAction = {
   label: string;
   undo: () => void | Promise<void>;
@@ -19,7 +21,8 @@ export function ActionToast({
 }) {
   if (!toast) return null;
 
-  return (
+  // Rendered on the body: inside an animated card, "fixed" would be relative to the card and floating panels would cover it.
+  return createPortal(
     <div
       role="status"
       aria-live="polite"
@@ -55,6 +58,7 @@ export function ActionToast({
       <div className="h-1 w-full bg-line">
         <div key={toast.label} className="toast-bar h-full bg-primary" />
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
