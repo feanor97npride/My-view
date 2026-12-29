@@ -50,6 +50,8 @@ const TOOL_CAPABILITY: Record<string, Capability> = {
   append_quick_note: "home",
   query_finances: "finance",
   add_finance_transaction: "finance",
+  update_finance_transaction: "finance",
+  delete_finance_transaction: "finance",
   search_google_drive: "drive",
   read_google_drive_file: "drive",
 };

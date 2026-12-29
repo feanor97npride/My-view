@@ -38,6 +38,26 @@ test("consulta os gastos e só lança depois de confirmar", async ({ page, conte
   await expect(page.locator("main").first().getByText("Mercado da esquina").first()).toBeAttached();
 });
 
+test("altera e apaga um lançamento só depois de confirmar", async ({ page, context }) => {
+  await addExpense(context.request, "Mercado da esquina", 5000, day(0), "paid");
+  const send = await openAssistant(page);
+  const entries = async () => listTransactions(context.request);
+
+  await send("mude o mercado para 70");
+  await expect(page.getByText(/Valor: R\$\s50,00 → R\$\s70,00/)).toBeVisible();
+  expect((await entries())[0].amountCents).toBe(5000);
+  await page.getByRole("button", { name: /^Confirmar/ }).click();
+  await expect(page.getByText(/Alterado no Financeiro/).first()).toBeVisible();
+  expect((await entries())[0].amountCents).toBe(7000);
+
+  await send("apague o mercado");
+  await expect(page.getByText(/Apagar despesa "Mercado da esquina" de R\$\s70,00/)).toBeVisible();
+  expect(await entries()).toHaveLength(1);
+  await page.getByRole("button", { name: /^Confirmar/ }).click();
+  await expect(page.getByText(/Apagado do Financeiro/).first()).toBeVisible();
+  expect(await entries()).toHaveLength(0);
+});
+
 test("histórico que chega atrasado não apaga nem repete mensagens", async ({ page }) => {
   await page.route("**/api/assistant", async (route) => {
     if (route.request().method() !== "GET") return route.continue();

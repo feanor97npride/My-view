@@ -8,6 +8,7 @@ import {
   getPaymentMethodLabel,
   parseCurrencyToCents,
   type FinanceStatus,
+  type FinanceTransaction,
   type FinanceType,
   type PaymentMethod,
 } from "./finance-model";
@@ -171,6 +172,36 @@ export const TOOLS = [
     },
   },
   {
+    name: "update_finance_transaction",
+    description: "Altera um lançamento do Financeiro. Obtenha o id com query_finances. Informe só o que muda. Em série recorrente, altera só o mês indicado.",
+    input_schema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "id exato devolvido por query_finances" },
+        title: { type: "string" },
+        amount: { type: "number", description: "Novo valor em reais" },
+        category: { type: "string", enum: ALL_FINANCE_CATEGORIES.map((c) => c.id) },
+        date: { type: "string", description: "YYYY-MM-DD" },
+        status: { type: "string", enum: ["paid", "pending"] },
+        paymentMethod: { type: "string", enum: PAYMENT_METHODS.map((p) => p.id) },
+        scope: { type: "string", enum: ["pf", "pj"] },
+      },
+      required: ["id"],
+    },
+  },
+  {
+    name: "delete_finance_transaction",
+    description: "Apaga um lançamento do Financeiro. Obtenha o id com query_finances.",
+    input_schema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "id exato devolvido por query_finances" },
+        series: { type: "string", enum: ["only", "future"], description: "Série recorrente: só este mês (padrão) ou este e os seguintes" },
+      },
+      required: ["id"],
+    },
+  },
+  {
     name: "search_google_drive",
     description: "Busca arquivos e documentos no Google Drive do usuário por nome ou conteúdo.",
     input_schema: {
@@ -226,11 +257,14 @@ export type PrepareContext = {
   memory: string[];
   emails: { id: string; sender: string; subject: string }[];
   loadTask: (taskId: string) => Promise<{ title: string }>; // throws when out of scope
+  loadTransaction: (id: string) => Promise<FinanceTransaction>; // throws when not found in this account
 };
 
 const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 const formatDay = (key: string) => key.split("-").reverse().join("/");
+const describe = (tx: FinanceTransaction) =>
+  `${tx.type === "income" ? "receita" : "despesa"} "${tx.title}" de ${formatCurrencyBRL(tx.amountCents)} em ${formatDay(tx.date)}`;
 
 // Validates the model's request and resolves names and dates, so the user confirms facts and not ids.
 export async function prepareAction(tool: string, raw: Record<string, unknown>, ctx: PrepareContext): Promise<PreparedAction> {
@@ -331,6 +365,53 @@ export async function prepareAction(tool: string, raw: Record<string, unknown>, 
         input: { type, title, amountCents: String(cents), category, date, status, paymentMethod, scope },
         label: `Lançar ${type === "income" ? "receita" : "despesa"} "${title}" de ${formatCurrencyBRL(cents)} em ${formatDay(date)}`,
         details: `Categoria: ${getCategoryMeta(category, type).label} · ${scope.toUpperCase()} · ${getPaymentMethodLabel(paymentMethod)} · ${state}`,
+      };
+    }
+    case "update_finance_transaction": {
+      const tx = await ctx.loadTransaction(need("id", "o lançamento"));
+      const input: Record<string, string> = { id: tx.id };
+      const changes: string[] = [];
+      const change = (key: string, what: string, from: string, to: string, value: string) => {
+        if (from === to) return;
+        input[key] = value;
+        changes.push(`${what}: ${from} → ${to}`);
+      };
+      if (str("title")) change("title", "Descrição", tx.title, str("title").slice(0, 120), str("title").slice(0, 120));
+      if (raw.amount !== undefined && raw.amount !== "") {
+        const cents = parseCurrencyToCents(typeof raw.amount === "number" ? raw.amount : str("amount"));
+        if (!cents) throw new Error("Valor inválido: informe um número maior que zero.");
+        change("amountCents", "Valor", formatCurrencyBRL(tx.amountCents), formatCurrencyBRL(cents), String(cents));
+      }
+      if (str("category")) {
+        const found = ALL_FINANCE_CATEGORIES.find((c) => c.id === str("category") && c.type === tx.type);
+        if (!found) throw new Error("Categoria inválida para este lançamento.");
+        change("category", "Categoria", getCategoryMeta(tx.category, tx.type).label, found.label, found.id);
+      }
+      if (str("date")) {
+        if (!isDayKey(str("date"))) throw new Error("Data inválida. Use YYYY-MM-DD.");
+        change("date", "Data", formatDay(tx.date), formatDay(str("date")), str("date"));
+      }
+      if (str("status") === "paid" || str("status") === "pending") {
+        const name = (s: string) => (s === "pending" ? "pendente" : tx.type === "income" ? "recebida" : "paga");
+        change("status", "Situação", name(tx.status), name(str("status")), str("status"));
+      }
+      const method = PAYMENT_METHODS.find((p) => p.id === str("paymentMethod"));
+      if (method) change("paymentMethod", "Pagamento", getPaymentMethodLabel(tx.paymentMethod), method.label, method.id);
+      if (str("scope") === "pf" || str("scope") === "pj") {
+        change("scope", "Conta", tx.scope.toUpperCase(), str("scope").toUpperCase(), str("scope"));
+      }
+      if (changes.length === 0) throw new Error("Nada muda nesse lançamento.");
+      const series = tx.recurrenceGroupId ? " · só este mês da série" : "";
+      return { tool, input, label: `Alterar ${describe(tx)}`, details: changes.join(" · ") + series };
+    }
+    case "delete_finance_transaction": {
+      const tx = await ctx.loadTransaction(need("id", "o lançamento"));
+      const future = str("series") === "future" && !!tx.recurrenceGroupId;
+      return {
+        tool,
+        input: { id: tx.id, series: future ? "future" : "only", title: tx.title },
+        label: `Apagar ${describe(tx)}${future ? " e os meses seguintes" : ""}`,
+        details: tx.recurrenceGroupId ? (future ? "Série recorrente: este mês e os seguintes." : "Série recorrente: só este mês.") : "Não dá para desfazer.",
       };
     }
     case "append_quick_note": {

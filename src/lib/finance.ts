@@ -241,6 +241,16 @@ export type UpdateTransactionPatch = Partial<{
   notes: string;
 }>;
 
+export async function getFinanceTransaction(userEmail: string, id: string): Promise<FinanceTransaction | null> {
+  await ensureFinanceTables();
+  const rows = await getSql()`
+    SELECT id, type, scope, title, amount_cents, category, tx_date, status, payment_method, is_recurring, recurrence_group_id, notes, created_at
+    FROM finance_transactions
+    WHERE id = ${id} AND user_email = ${userEmail}
+    LIMIT 1`;
+  return rows[0] ? mapRow(rows[0] as Record<string, unknown>) : null;
+}
+
 export async function updateFinanceTransaction(
   userEmail: string,
   id: string,

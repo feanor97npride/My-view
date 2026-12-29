@@ -74,11 +74,16 @@ function anthropic(body) {
     if (last === "lance mercado 50") {
       return callTool("add_finance_transaction", { type: "expense", title: "Mercado da esquina", amount: 50, category: "alimentacao" });
     }
+    // Changing or deleting starts by looking the entry up.
+    if (last === "mude o mercado para 70" || last === "apague o mercado") return callTool("query_finances", { text: "mercado" });
     return answer("Resposta de exemplo.");
   }
   const result = String(last.find((c) => c.type === "tool_result")?.content ?? "");
   if (result.includes('"expenses"')) {
     const r = JSON.parse(result);
+    const asked = body.messages.findLast((m) => typeof m.content === "string").content;
+    if (asked.startsWith("mude")) return callTool("update_finance_transaction", { id: r.entries[0].id, amount: 70 });
+    if (asked.startsWith("apague")) return callTool("delete_finance_transaction", { id: r.entries[0].id });
     return answer(`Total ${r.expenses} em ${r.count}`);
   }
   return answer("Aguardando sua confirmação.");

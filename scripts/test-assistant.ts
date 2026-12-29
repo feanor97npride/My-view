@@ -10,6 +10,13 @@ const ctx: PrepareContext = {
   tz: "America/Sao_Paulo",
   memory: ["Prefere manhãs", "Cliente KES é prioridade", "Não marcar às sextas"],
   emails: [{ id: "m1", sender: "Ana <ana@x.com>", subject: "Contrato" }],
+  loadTransaction: async (id) => {
+    if (id !== "f1" && id !== "f2") throw new Error("Lançamento não encontrado.");
+    return {
+      id, type: "expense", scope: "pf", title: "Mercado", amountCents: 8990, category: "alimentacao", date: "2026-12-20", status: "paid",
+      paymentMethod: "pix", isRecurring: id === "f2", recurrenceGroupId: id === "f2" ? "g1" : null, notes: "", createdAt: "",
+    };
+  },
   loadTask: async (id) => {
     if (id !== "t1") throw new Error("Tarefa fora das listas configuradas.");
     return { title: "Enviar proposta" };
@@ -68,6 +75,23 @@ async function main() {
     await assert.rejects(prepare("add_finance_transaction", bad));
   }
   assert.equal(needsConfirmation("add_finance_transaction", false), true);
+
+  // Edits show before and after, keep only what changes; ids outside the account are refused
+  const edit = await prepare("update_finance_transaction", { id: "f1", amount: 95, title: "Mercado", status: "pending" });
+  assert.match(edit.label, /^Alterar despesa "Mercado" de R\$\s89,90 em 20\/12\/2026$/);
+  assert.match(edit.details!, /^Valor: R\$\s89,90 → R\$\s95,00 · Situação: paga → pendente$/);
+  assert.deepEqual(edit.input, { id: "f1", amountCents: "9500", status: "pending" });
+  assert.match((await prepare("update_finance_transaction", { id: "f2", date: "2026-12-21" })).details!, /só este mês da série$/);
+  for (const bad of [{ id: "f1" }, { id: "f1", amount: 89.9 }, { id: "f1", amount: -2 }, { id: "f1", category: "salario" }, { id: "f1", date: "ontem" }, { id: "outro", amount: 1 }]) {
+    await assert.rejects(prepare("update_finance_transaction", bad), JSON.stringify(bad));
+  }
+  const del = await prepare("delete_finance_transaction", { id: "f1", series: "future" });
+  assert.match(del.label, /^Apagar despesa "Mercado" de R\$\s89,90 em 20\/12\/2026$/);
+  assert.equal(del.input.series, "only"); // not a series
+  assert.match((await prepare("delete_finance_transaction", { id: "f2", series: "future" })).label, /e os meses seguintes$/);
+  assert.equal((await prepare("delete_finance_transaction", { id: "f2" })).input.series, "only");
+  await assert.rejects(prepare("delete_finance_transaction", { id: "outro" }));
+  for (const t of ["update_finance_transaction", "delete_finance_transaction"]) assert.equal(needsConfirmation(t, false), true);
 
   // Loop: results go back paired with their request, errors included
   let seen: LoopMessage[] = [];

@@ -3,7 +3,7 @@ import { revalidateTag } from "next/cache";
 import type { PreparedAction } from "./assistant-tools";
 import { createCalendarEvent } from "./calendar";
 import { closingStatus, createClickupTask, getClickupTask, inScopeList, listStatuses, updateClickupTask } from "./clickup";
-import { createFinanceTransactions } from "./finance";
+import { createFinanceTransactions, deleteFinanceTransaction, updateFinanceTransaction } from "./finance";
 import { formatCurrencyBRL, type PaymentMethod } from "./finance-model";
 import { createTemplateDraft, markEmailsRead } from "./gmail";
 import { appendQuickNote, changeAssistantMemory, getDefaultClickupList } from "./prefs";
@@ -74,6 +74,30 @@ export async function executeAction(action: PreparedAction, token: string): Prom
         paymentMethod: str("paymentMethod") as PaymentMethod,
       });
       return `Lançado no Financeiro: ${str("title")}, ${formatCurrencyBRL(Number(str("amountCents")))}`;
+    }
+    case "update_finance_transaction": {
+      const email = await getCurrentUserEmail();
+      if (!email) throw new Error("Sessão expirada.");
+      // Only the fields shown on the card are in the input.
+      const has = (key: string) => action.input[key] !== undefined;
+      const saved = await updateFinanceTransaction(email, str("id"), {
+        ...(has("title") ? { title: str("title") } : {}),
+        ...(has("amountCents") ? { amountCents: Number(str("amountCents")) } : {}),
+        ...(has("category") ? { category: str("category") } : {}),
+        ...(has("date") ? { date: str("date") } : {}),
+        ...(has("status") ? { status: str("status") === "pending" ? "pending" : "paid" } : {}),
+        ...(has("paymentMethod") ? { paymentMethod: str("paymentMethod") as PaymentMethod } : {}),
+        ...(has("scope") ? { scope: str("scope") === "pj" ? "pj" : "pf" } : {}),
+      });
+      if (!saved) throw new Error("Lançamento não encontrado. Ele pode ter sido apagado.");
+      return `Alterado no Financeiro: ${saved.title}, ${formatCurrencyBRL(saved.amountCents)}`;
+    }
+    case "delete_finance_transaction": {
+      const email = await getCurrentUserEmail();
+      if (!email) throw new Error("Sessão expirada.");
+      const { deletedCount } = await deleteFinanceTransaction(email, str("id"), str("series") === "future");
+      if (!deletedCount) throw new Error("Lançamento não encontrado. Ele pode ter sido apagado.");
+      return `Apagado do Financeiro: ${str("title")}${deletedCount > 1 ? ` (${deletedCount} meses)` : ""}`;
     }
     case "append_quick_note":
       await appendQuickNote(str("note"));
