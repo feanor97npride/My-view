@@ -21,10 +21,11 @@ type Props = {
   actions: TriageActions;
   onGo: (delta: number) => void;
   empty: ReactNode; // shown when there is no e-mail in focus
+  financeTz: string | null;
 };
 
 // Frame around the e-mail in focus. Reading aloud and the draft tone live here so they outlast each card.
-export default function TriageFocusSection({ focus, idx, queue, snoozed, snoozedItems, customList, view, templates, actions, onGo, empty }: Props) {
+export default function TriageFocusSection({ focus, idx, queue, snoozed, snoozedItems, customList, view, templates, actions, onGo, empty, financeTz }: Props) {
   const [tone, setTone] = useState<DraftTone>("direto");
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   useEffect(() => () => stopSpeaking(), []);
@@ -62,6 +63,7 @@ export default function TriageFocusSection({ focus, idx, queue, snoozed, snoozed
       <div className={`${CARD} relative flex flex-col gap-5 transition duration-150 ${actions.leaving ? "-translate-x-2 opacity-0" : ""}`} style={NEUTRAL}>
         {focus ? (
           <TriageFocusCard
+            financeTz={financeTz}
             focus={focus}
             position={idx}
             queueLength={queue.length}

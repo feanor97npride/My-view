@@ -31,6 +31,7 @@ export default function TriageBoard({
   templates = [],
   customCategories = [],
   initialNextPageToken = null,
+  financeTz = null,
 }: {
   items: TriItem[];
   waiting: Waiting[] | null; // null = could not be read
@@ -44,6 +45,7 @@ export default function TriageBoard({
   templates?: ReplyTemplate[];
   customCategories?: CustomCategory[];
   initialNextPageToken?: string | null;
+  financeTz?: string | null;
 }) {
   const [customList, setCustomList] = useState<CustomCategory[]>(customCategories);
   useEffect(() => setCustomList(customCategories), [customCategories]);
@@ -224,6 +226,7 @@ export default function TriageBoard({
       {/* 3 · Cartão em foco + Financeiro / Trabalho */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <TriageFocusSection
+          financeTz={financeTz}
           focus={focus}
           idx={idx}
           queue={queue}

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import Reconnect from "@/components/reconnect";
 import TriageBoard from "@/components/triage-board";
+import { getCurrentUserAccess } from "@/lib/access";
+import { can } from "@/lib/access-policy";
 import { canOpenPage } from "@/lib/api-guard";
 import { primaryTz } from "@/lib/calendar";
 import { gmailThreadUrl, shortDate } from "@/lib/email-view";
@@ -47,6 +49,7 @@ export default async function Emails({ searchParams }: { searchParams: Promise<P
     primaryTz(token).catch(() => DEFAULT_TZ),
   ]);
   const waiting = mail instanceof Error ? null : await awaitingReply(token, account, awaitingDays).catch((e: Error) => e);
+  const financeTz = can(await getCurrentUserAccess(), "finance") ? tz : null;
   const now = new Date();
   const todayKey = dayKey(now, tz);
   const taskOf = mail instanceof Error ? {} : await tasksByEmail(mail.emails.map((m) => m.id)).catch(() => ({}) as Record<string, string>);
@@ -87,6 +90,7 @@ export default async function Emails({ searchParams }: { searchParams: Promise<P
   return (
     <main>
       <TriageBoard
+        financeTz={financeTz}
         items={items}
         waiting={waitingItems}
         waitingError={waiting instanceof Error ? waiting.message : null}

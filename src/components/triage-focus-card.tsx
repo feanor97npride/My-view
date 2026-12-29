@@ -1,5 +1,6 @@
 "use client";
 
+import TriageBill from "@/components/triage-bill";
 import TriageAttachments from "@/components/triage-attachments";
 import TriageScheduleForm from "@/components/triage-schedule-form";
 import { Avatar, ExtLink, label, type CategoryView } from "@/components/triage-ui";
@@ -22,6 +23,7 @@ type Props = {
   onStep: (delta: number) => void;
   tone: DraftTone;
   onToneChange: (tone: DraftTone) => void;
+  financeTz: string | null; // null = this account has no Financeiro
 };
 
 // The e-mail being triaged and everything that can be done with it.
@@ -38,6 +40,7 @@ export default function TriageFocusCard({
   onStep,
   tone,
   onToneChange,
+  financeTz,
 }: Props) {
   return (
     <>
@@ -126,6 +129,7 @@ export default function TriageFocusCard({
         })()}
         <p className="m-0">{decodeEntities(focus.snippet) || "Sem prévia disponível."}</p>
         <TriageAttachments item={focus} />
+        {financeTz && filaOf(focus.category) === "financeiro" && <TriageBill key={focus.id} item={focus} timeZone={financeTz} />}
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <button

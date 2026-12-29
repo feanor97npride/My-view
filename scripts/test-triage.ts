@@ -1,6 +1,6 @@
 // Run: node --experimental-strip-types --no-warnings scripts/test-triage.ts
 import assert from "node:assert/strict";
-import { agruparInformativos, buildQueue, filaOf, extractFinance, financeDueDays, maisBarulhento, resumir, senderInfo, tituloResumo, type TriItem } from "../src/lib/triage.ts";
+import { agruparInformativos, buildQueue, filaOf, extractFinance, financeDueDays, billDraft, dueDateKey, maisBarulhento, resumir, senderInfo, tituloResumo, type TriItem } from "../src/lib/triage.ts";
 
 let n = 0;
 const mk = (category: string, unread: boolean, receivedAt: string, sender = `P${n} <p${n}@x.com>`, subject = `s${n}`): TriItem => ({
@@ -111,5 +111,22 @@ assert.equal(filaOf("financeiro"), "financeiro");
   assert.equal(r.importantesTotal, 2); // seguranca (Ação) + viagens (Agendamento)
   assert.equal(agruparInformativos(sub).reduce((n, g) => n + g.qtd, 0), 2);
 }
+
+// Due dates without a year fall within six months of the reference; "hoje"/"amanhã" count from it
+const dec = new Date("2026-12-30T15:00:00Z");
+assert.equal(dueDateKey("05/01", dec), "2027-01-05");
+assert.equal(dueDateKey("28/12", new Date("2027-01-02T15:00:00Z")), "2026-12-28");
+assert.equal(dueDateKey("31/12/26", dec), "2026-12-31");
+assert.equal(dueDateKey("hoje", dec), "2026-12-30");
+assert.equal(dueDateKey("amanhã", new Date("2026-12-31T15:00:00Z")), "2027-01-01");
+assert.equal(dueDateKey("31/02", dec), null);
+assert.equal(dueDateKey(undefined, dec), null);
+assert.equal(financeDueDays("05/01", dec), 6);
+
+const bill = billDraft({ sender: "Banco X <c@banco.com>", subject: "Fatura", snippet: "Total R$ 1.234,56 vence 05/01. Boleto anexo.", receivedAt: dec.toISOString() });
+assert.deepEqual(bill, { title: "Banco X: Fatura", amount: "1234,56", date: "2027-01-05", boleto: true });
+assert.deepEqual(billDraft({ sender: "Luz", subject: "Sua conta chegou", snippet: "", receivedAt: dec.toISOString() }), {
+  title: "Luz: Sua conta chegou", amount: "", date: "", boleto: false,
+});
 
 console.log("triage: ok");
