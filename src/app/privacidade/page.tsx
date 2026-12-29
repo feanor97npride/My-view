@@ -46,7 +46,7 @@ export default function PrivacidadePage() {
               <strong>Google Agenda (<code>calendar.readonly</code>, <code>calendar.events</code>):</strong> lê seus calendários e eventos do dia/semana para exibição da linha do tempo, alertas de reunião e criação ou remoção de blocos de foco solicitados por você.
             </li>
             <li>
-              <strong>Gmail (<code>gmail.modify</code>, <code>gmail.settings.basic</code>):</strong> lê metadados de mensagens (remetente, assunto, data, marcadores de leitura e anexos) e trechos curtos (<em>snippets</em>) em memória para triagem, marcação de lido/não lido, arquivamento, criação de rascunhos de resposta e filtros solicitados pelo usuário.
+              <strong>Gmail (<code>gmail.modify</code>, <code>gmail.settings.basic</code>):</strong> lê metadados de mensagens (remetente, assunto, data, marcadores de leitura e anexos) e trechos curtos (<em>snippets</em>) em memória para triagem, marcação de lido/não lido, arquivamento, criação de rascunhos de resposta e filtros solicitados pelo usuário. Quando você pede para criar uma conta a pagar a partir de um e-mail, os anexos em PDF desse e-mail são lidos no servidor para encontrar o valor e o vencimento do boleto; o arquivo não é armazenado nem enviado à IA.
             </li>
             <li>
               <strong>Google Drive (<code>drive.readonly</code>, <code>drive.file</code>):</strong> lista arquivos recentes para acesso rápido e cria documentos solicitados explicitamente por você no painel.
