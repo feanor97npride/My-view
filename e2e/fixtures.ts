@@ -40,7 +40,7 @@ export async function addExpense(request: APIRequestContext, title: string, amou
 
 export async function listTransactions(request: APIRequestContext, month = day(0).slice(0, 7)) {
   const res = await request.get(`/api/finance/transactions?month=${month}`);
-  return ((await res.json()) as { transactions: { id: string; title: string }[] }).transactions;
+  return ((await res.json()) as { transactions: { id: string; title: string; amountCents: number }[] }).transactions;
 }
 
 // Each test starts with an empty Financeiro around today.

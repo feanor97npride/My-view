@@ -20,7 +20,8 @@ export async function queryFinances(email: string, input: Record<string, unknown
     stillToPay: formatCurrencyBRL(result.pendingExpenseCents),
     income: formatCurrencyBRL(result.incomeCents),
     expensesByCategory: result.byCategory.map((c) => ({ category: c.category, total: formatCurrencyBRL(c.cents) })),
-    entries: result.found.slice(0, LIMIT).map((t) => ({ date: t.date, title: t.title, value: formatCurrencyBRL(t.amountCents), type: t.type, status: t.status })),
+    // The id is what update and delete take.
+    entries: result.found.slice(0, LIMIT).map((t) => ({ id: t.id, date: t.date, title: t.title, value: formatCurrencyBRL(t.amountCents), type: t.type, status: t.status })),
     ...(result.count > LIMIT ? { note: `Só os ${LIMIT} lançamentos mais recentes estão listados; os totais contam todos.` } : {}),
   });
 }

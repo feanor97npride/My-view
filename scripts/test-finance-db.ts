@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { neon } from "@neondatabase/serverless";
 import {
-  createFinanceTransactions, deleteFinanceTransaction, extendOpenSeries, listFinanceRange, listOpenBills, loadFinanceWindow,
+  createFinanceTransactions, deleteFinanceTransaction, extendOpenSeries, getFinanceTransaction, listFinanceRange, listOpenBills, loadFinanceWindow,
   updateFinanceTransaction,
 } from "../src/lib/finance";
 import { queryTransactions } from "../src/lib/finance-model";
@@ -100,6 +100,10 @@ async function main() {
   assert.equal(queryTransactions(june, { text: "MORADIA" }).count, 3); // category name, any case
   assert.equal(queryTransactions(june, { type: "income" }).incomeCents, 200000);
   assert.equal(queryTransactions(june, { text: "mercado" }).count, 0);
+
+  const one = (await listFinanceRange("caio@x.com", "2026-06", "2026-06"))[0];
+  assert.equal((await getFinanceTransaction("caio@x.com", one.id))?.title, one.title);
+  assert.equal(await getFinanceTransaction("outra@x.com", one.id), null); // ids do not cross accounts
 
   console.log("finance-db: ok");
 }
