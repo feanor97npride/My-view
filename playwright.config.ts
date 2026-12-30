@@ -1,6 +1,12 @@
 // Browser tests (npm run test:e2e). Run "npm run build" first: they use the production build.
 import { defineConfig } from "@playwright/test";
+import { createECDH } from "node:crypto";
 import { BASE_URL, PORT, SECRET, USER_EMAIL } from "./e2e/env";
+
+const ecdh = createECDH("prime256v1");
+ecdh.generateKeys();
+const vapid = { publicKey: ecdh.getPublicKey("base64url"), // 32 bytes, with any leading zero kept
+  privateKey: Buffer.from(ecdh.getPrivateKey("hex").padStart(64, "0"), "hex").toString("base64url") };
 
 export default defineConfig({
   testDir: "./e2e",
@@ -32,6 +38,10 @@ export default defineConfig({
       AUTH_GOOGLE_ID: "fake",
       AUTH_GOOGLE_SECRET: "fake",
       DATABASE_URL: "postgresql://u:p@ep-e2e.neon.tech/db",
+      // A throwaway pair, only for the tests. The test subscription never reaches a real push service.
+      VAPID_PUBLIC_KEY: vapid.publicKey,
+      VAPID_PRIVATE_KEY: vapid.privateKey,
+      CRON_SECRET: "e2e-cron",
       ANTHROPIC_API_KEY: "fake",
       CLICKUP_API_TOKEN: "fake",
       CLICKUP_LISTS: "111:Lista",

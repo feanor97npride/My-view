@@ -95,7 +95,7 @@ export default function PrivacidadePage() {
               <strong>Assistente:</strong> as 20 mensagens mais recentes da conversa, os fatos que você pede para ele lembrar e o último briefing do dia. Você pode limpar a conversa e apagar as memórias no próprio assistente.
             </li>
             <li>
-              <strong>Preferências e organização:</strong> regras de triagem, categorias, modelos de resposta, notas rápidas, e-mails adiados, contagem de uso dos recursos de IA e o vínculo entre uma tarefa e o e-mail que a originou (com o assunto do e-mail).
+              <strong>Preferências e organização:</strong> regras de triagem, categorias, modelos de resposta, notas rápidas, e-mails adiados, contagem de uso dos recursos de IA e o vínculo entre uma tarefa e o e-mail que a originou (com o assunto do e-mail). Se você ligar os avisos no aparelho, guardamos o endereço de notificação que o navegador fornece; o aviso, com descrição e valor das contas, é entregue cifrado pelo serviço de notificações do navegador (Google, Apple, Mozilla ou Microsoft).
             </li>
             <li>
               <strong>Sessão e criptografia:</strong> tokens OAuth da sessão Google permanecem em cookies HTTP-only criptografados (via Auth.js). Tokens opcionais de integrações salvos no banco (ClickUp, GitHub e chave TTS) são criptografados em repouso com AES-256-GCM.
