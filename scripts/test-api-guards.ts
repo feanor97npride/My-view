@@ -11,11 +11,13 @@ const find = (dir: string, name: string) =>
     .filter((f) => f === name || f.endsWith(`/${name}`));
 
 // Public on purpose: login itself and the metadata-only knowledge base status.
-const PUBLIC_API = new Set(["auth/[...nextauth]/route.ts", "kb/status/route.ts"]);
+const PUBLIC_API = new Set(["auth/[...nextauth]/route.ts", "kb/status/route.ts", "cron/bills/route.ts"]);
+// The scheduled job has no session: it must check its secret before doing anything.
 const HANDLER = /export (?:async function|const) (?:GET|POST|PUT|PATCH|DELETE)\b/g;
 const API_CHECK = /await denyApi\(|await requireFinanceUser\(|!access\.isAdmin/;
 
 const api = join(root, "api");
+assert.match(readFileSync(join(api, "cron/bills/route.ts"), "utf8"), /if \(!fromCron\(req\)\) return [^\n]*401/);
 let handlers = 0;
 for (const file of find(api, "route.ts")) {
   if (PUBLIC_API.has(file)) continue;

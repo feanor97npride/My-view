@@ -9,6 +9,7 @@ import FinanceKpiCards from "@/components/finance-kpi-cards";
 import FinanceQuickEntry from "@/components/finance-quick-entry";
 import { todayIsoInMonth, type ListFilter, type ScopeView } from "@/components/finance-shared";
 import FinanceTransactionList from "@/components/finance-transaction-list";
+import FinancePush from "@/components/finance-push";
 import FinanceTransactionModal from "@/components/finance-transaction-modal";
 import {
   buildCsvExport,
@@ -265,6 +266,8 @@ export default function FinanceBoard({
         onCategoryChange={setCategoryFilter}
         onOpenMonth={fetchMonth}
       />
+
+      <FinancePush />
 
       <FinanceTransactionList
         month={month}

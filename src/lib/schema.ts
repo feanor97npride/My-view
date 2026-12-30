@@ -41,6 +41,19 @@ export async function ensureLinksSchema(sql: Sql): Promise<void> {
   await sql`ALTER TABLE email_links ADD COLUMN IF NOT EXISTS user_email text NOT NULL DEFAULT ''`;
 }
 
+export async function ensurePushSchema(sql: Sql): Promise<void> {
+  await sql`
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      endpoint text PRIMARY KEY,
+      user_email text NOT NULL,
+      p256dh text NOT NULL,
+      auth text NOT NULL,
+      last_sent_day text,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`;
+  await sql`CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_email)`;
+}
+
 export async function ensureFinanceSchema(sql: Sql): Promise<void> {
   await sql`
     CREATE TABLE IF NOT EXISTS finance_transactions (

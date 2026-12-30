@@ -1,6 +1,6 @@
 // Run: DATABASE_URL=... npx tsx scripts/migrate.ts  (safe to run again)
 import { neon } from "@neondatabase/serverless";
-import { ensureCoreSchema, ensureFinanceSchema, ensureLinksSchema } from "../src/lib/schema";
+import { ensureCoreSchema, ensureFinanceSchema, ensureLinksSchema, ensurePushSchema } from "../src/lib/schema";
 
 async function migrate() {
   const url = process.env.DATABASE_URL?.trim();
@@ -11,6 +11,7 @@ async function migrate() {
   await ensureCoreSchema(sql);
   await ensureLinksSchema(sql);
   await ensureFinanceSchema(sql);
+  await ensurePushSchema(sql);
   console.log("Migrations applied successfully.");
 }
 
