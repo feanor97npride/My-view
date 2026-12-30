@@ -1,5 +1,6 @@
 // Preloaded into the Next server during the browser tests (see playwright.config.ts). Every outgoing
 // request is answered here, so the tests need no network, account or key, and nothing leaves the machine.
+import { boletoLine, pdfWith } from "./boleto-sample.mjs";
 import { PGlite } from "@electric-sql/pglite";
 import { ensureCoreSchema } from "../src/lib/schema.ts";
 
@@ -32,11 +33,14 @@ async function neon(body) {
 
 // --- Gmail ---
 const hoursAgo = (h) => String(Date.now() - h * 3_600_000);
+
 const soon = new Date(Date.now() + 5 * 86_400_000).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }).slice(0, 5);
+// Boleto due in 7 days, R$ 1.240,00: not the same as the e-mail text, to show which one wins.
+const boleto = pdfWith([boletoLine(124000, new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10))]);
 const MAIL = [
   { id: "a1", from: "Ana Lima <ana@cliente.com>", subject: "Aprovar proposta comercial", hours: 3 },
   { id: "a2", from: "Bruno <bruno@cliente.com>", subject: "Urgente: contrato pendente", hours: 26 },
-  { id: "f1", from: "Banco X <cobranca@banco.com>", subject: "Fatura do cartão", hours: 30, snippet: `Total R$ 1.234,56 vence ${soon}. Boleto anexo.` },
+  { id: "f1", from: "Banco X <cobranca@banco.com>", subject: "Fatura do cartão", hours: 30, snippet: `Total R$ 1.234,56 vence ${soon}. Boleto anexo.`, pdf: true },
   { id: "n1", from: "Jornal <news@jornal.com>", subject: "Edição de hoje", hours: 5, bulk: true },
 ];
 const message = (m) => ({
@@ -51,11 +55,13 @@ const message = (m) => ({
       { name: "Subject", value: m.subject },
       ...(m.bulk ? [{ name: "List-Unsubscribe", value: "<x>" }] : []),
     ],
+    ...(m.pdf ? { parts: [{ filename: "boleto.pdf", mimeType: "application/pdf", body: { size: boleto.length, attachmentId: "anexo1" } }] } : {}),
   },
 });
 
 function gmail(url) {
   const one = url.pathname.match(/\/messages\/(\w+)$/);
+  if (url.pathname.includes("/attachments/")) return Response.json({ data: boleto.toString("base64url") });
   if (one) return Response.json(message(MAIL.find((m) => m.id === one[1]) ?? MAIL[0]));
   if (url.pathname.endsWith("/messages")) return Response.json({ messages: MAIL.map((m) => ({ id: m.id })) });
   return Response.json({ messages: [], threads: [], labels: [] });
